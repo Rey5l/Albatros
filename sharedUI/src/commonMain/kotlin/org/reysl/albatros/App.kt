@@ -1,49 +1,231 @@
 package org.reysl.albatros
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeContentPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import org.jetbrains.compose.resources.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-import albatros.sharedui.generated.resources.Res
-import albatros.sharedui.generated.resources.compose_multiplatform
+private val round = RoundedCornerShape(20.dp)
 
 @Composable
-@Preview
-fun App() {
-    MaterialTheme {
-        var showContent by remember { mutableStateOf(false) }
-        Column(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .safeContentPadding()
-                .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Button(onClick = { showContent = !showContent }) {
-                Text("Click me!")
+internal fun Copy(text: String, size: Int = 14, color: Color = ink, bold: Boolean = false) {
+    Text(text, fontSize = size.sp, lineHeight = (size + 5).sp, color = color,
+        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal)
+}
+
+@Composable
+private fun Pill(text: String, tint: Color = mint) {
+    Box(Modifier.background(tint, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+        Copy(text, 11, quiet)
+    }
+}
+
+@Composable
+internal fun ActionButton(title: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled,
+        shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = teal)) {
+        Text(title, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun App(stored: String, onSave: (String) -> Unit, now: () -> Long, date: (Long) -> String) {
+    val journal = remember(stored) { LifeJournal(stored) }
+    var tab by rememberSaveable { mutableStateOf("life") }
+    var panel by rememberSaveable { mutableStateOf("") }
+    var selected by rememberSaveable { mutableStateOf("") }
+    var fromList by rememberSaveable { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    fun openArea(row: AreaScore, list: Boolean) {
+        selected = row.area.id
+        fromList = list
+        panel = "area"
+    }
+    MaterialTheme(colorScheme = lightColorScheme(primary = teal, surface = Color.White,
+        onSurface = ink, background = paper, onBackground = ink)) {
+        Column(Modifier.fillMaxSize().background(paper).safeDrawingPadding()) {
+            if (tab == "life") {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Spacer(Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Copy("ТВОЯ ТОЧКА ОПОРЫ", 10, quiet, true)
+                        Copy("Жизнь в балансе", 30, ink, true)
+                    }
+                    Column(Modifier.fillMaxWidth().background(Color.White, round).padding(14.dp)) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            Pill("${journal.rows.size} сфер", paper)
+                            Copy(if (journal.isExample) "Пример оценок" else date(journal.lastAuditMillis), 12, quiet)
+                        }
+                        LifeWheel(journal)
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Legend(if (journal.isExample) "Пример баланса" else "Текущий баланс", teal)
+                            if (journal.rows.first().previous != null) Legend("Прошлый аудит", coral)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider(color = mint)
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { panel = "audit" }.heightIn(min = 44.dp),
+                            Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            Copy("Пройти аудит", 14, teal, true)
+                            Glyph("next", teal, Modifier.size(16.dp))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Copy("Фокусные сферы", 21, ink, true)
+                        Pill("${journal.focus.size} из ${journal.rows.size}")
+                    }
+                    journal.focus.forEach { row -> AreaRow(row) { openArea(row, false) } }
+                    OutlinedButton({ panel = "all" }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(15.dp), border = BorderStroke(1.dp, Color(0xFFBCD2CA))) {
+                        Copy("Все сферы и оценки", 14, teal, true)
+                    }
+                    Spacer(Modifier.height(2.dp))
+                }
+            } else {
+                Column(Modifier.weight(1f).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Copy("Действия", 30, ink, true)
+                    Copy("Здесь появятся действия из ваших целей.", 16, quiet)
+                }
             }
-            AnimatedVisibility(showContent) {
-                val greeting = remember { Greeting().greet() }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Image(painterResource(Res.drawable.compose_multiplatform), null)
-                    Text("Compose: $greeting")
+            HorizontalDivider(color = Color(0xFFE6E8E1))
+            Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 6.dp)) {
+                listOf("life" to "Моя жизнь", "actions" to "Действия").forEach { (id, name) ->
+                    val active = tab == id
+                    Column(Modifier.weight(1f).selectable(active, role = Role.Tab) { tab = id }.padding(3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.background(if (active) mint else Color.Transparent, RoundedCornerShape(50))
+                            .padding(horizontal = 16.dp, vertical = 3.dp)) { Glyph(id, if (active) teal else quiet) }
+                        Copy(name, 11, if (active) teal else quiet, active)
+                    }
+                }
+            }
+        }
+        if (panel.isNotEmpty()) {
+            ModalBottomSheet(onDismissRequest = { panel = "" }, sheetState = rememberBottomSheetState(
+                initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+                containerColor = paper) {
+                val sheetScroll = key(panel, selected) { rememberScrollState() }
+                Column(Modifier.fillMaxWidth().verticalScroll(sheetScroll).padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (panel) {
+                        "all" -> {
+                            Copy("Все сферы и оценки", 25, ink, true)
+                            Copy(if (journal.isExample) "Пример оценок · шкала от 1 до 10" else "Последний аудит · ${date(journal.lastAuditMillis)}", 13, quiet)
+                            journal.rows.forEach { row -> AreaRow(row) { openArea(row, true) } }
+                        }
+                        "area" -> {
+                            val row = journal.rows.first { it.area.id == selected }
+                            TextButton({ panel = if (fromList) "all" else "" }) {
+                                Copy(if (fromList) "‹  Все сферы" else "‹  Моя жизнь", 14, teal)
+                            }
+                            AreaIcon(row.area.id)
+                            Copy(row.area.title, 28, ink, true)
+                            Copy(row.area.prompt, 15, quiet)
+                            Copy("${row.score} из 10", 28, teal, true)
+                            if (journal.isExample) Copy("Пример оценки. Пройдите аудит, чтобы сохранить свою.", 14, quiet)
+                            else {
+                                Copy("История оценок", 18, ink, true)
+                                journal.history(row.area.id).forEach {
+                                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                        Copy(date(it.atMillis), 14, quiet)
+                                        Copy("${it.score} / 10", 14, teal, true)
+                                    }
+                                }
+                            }
+                            ActionButton("Пройти аудит") { panel = "audit" }
+                        }
+                        "audit" -> AuditForm(journal) { values ->
+                            onSave(journal.record(now(), values).encode())
+                            panel = ""
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun Legend(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(10.dp, 3.dp).background(color, RoundedCornerShape(2.dp)))
+        Copy(label, 11, quiet)
+    }
+}
+
+@Composable
+private fun AreaIcon(id: String) {
+    val olive = id == "money"
+    Box(Modifier.size(43.dp).background(if (olive) Color(0xFFEDF1DF) else mint, RoundedCornerShape(14.dp)),
+        contentAlignment = Alignment.Center) {
+        Glyph(id, if (olive) Color(0xFF657D40) else teal, Modifier.size(21.dp))
+    }
+}
+
+@Composable
+private fun AreaRow(row: AreaScore, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(round).background(Color.White).clickable(role = Role.Button, onClick = onClick)
+        .padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AreaIcon(row.area.id)
+        Column(Modifier.weight(1f)) {
+            Copy(row.area.title, 16, ink, true)
+            Copy(row.area.prompt, 12, quiet)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Copy("${row.score} / 10", 14, teal, true)
+            row.previous?.let { previous ->
+                Copy("Δ ${row.changeLabel}", 12, if (row.score < previous) coral else quiet)
+            }
+        }
+        Glyph("next", quiet, Modifier.size(12.dp))
+    }
+}
+
+@Composable
+private fun AuditForm(journal: LifeJournal, save: (List<AreaRating>) -> Unit) {
+    val rows = journal.rows
+    var index by rememberSaveable { mutableIntStateOf(0) }
+    var scores by rememberSaveable { mutableStateOf(IntArray(rows.size)) }
+    val row = rows[index]
+    val last = index == rows.lastIndex
+    Copy("Еженедельный аудит", 13, quiet, true)
+    Copy("Время для себя", 28, ink, true)
+    Pill("Сфера ${index + 1} из ${rows.size}")
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AreaIcon(row.area.id)
+        Copy(row.area.title, 23, ink, true)
+    }
+    Copy("Насколько вы довольны этой сферой сейчас?", 16)
+    if (!journal.isExample) Copy("В прошлом аудите: ${row.score} из 10", 13, quiet)
+    (0..1).forEach { group ->
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            (1..5).forEach { column ->
+                val value = group * 5 + column
+                val active = scores[index] == value
+                Box(Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(13.dp))
+                    .background(if (active) teal else Color.White)
+                    .selectable(active, role = Role.RadioButton) { scores = scores.copyOf().also { it[index] = value } },
+                    contentAlignment = Alignment.Center) { Copy(value.toString(), 16, if (active) Color.White else ink, true) }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Copy("Совсем не устраивает", 11, quiet); Copy("Всё устраивает", 11, quiet) }
+    ActionButton(if (last) "Завершить аудит" else "Далее", scores[index] != 0) {
+        if (last) save(rows.mapIndexed { i, r -> AreaRating(r.area.id, scores[i]) }) else index++
+    }
+    if (index > 0) TextButton({ index-- }) { Copy("Назад", 14, teal) }
 }

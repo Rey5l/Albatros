@@ -1,6 +1,6 @@
 # Albatros
 
-This is a Kotlin Multiplatform project targeting Android and iOS. The planned app connects life-area ratings, goals and daily actions through a weekly review. The current Android and iOS apps show a starter screen with a **Click me!** button. [MVP specification (in Russian)](docs/mvp.md)
+This is a Kotlin Multiplatform project targeting Android and iOS. The **Моя жизнь** screen shows a 12-area balance wheel, focus areas and locally saved audit history. On first launch it displays a labeled example. Completing an audit replaces the example with the user's own scores. [MVP specification (in Russian)](docs/mvp.md)
 
 ## Project layout
 
