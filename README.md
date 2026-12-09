@@ -53,4 +53,13 @@ xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
   -configuration Debug -destination 'generic/platform=iOS Simulator' build
 ```
 
+## Pull request checks
+
+Every pull request targeting `main` runs two independent jobs in [Mobile CI](.github/workflows/mobile.yml).
+
+- **Android** builds the debug APK and runs JVM unit tests for the app, shared logic and Compose UI. Run the tests locally with `./gradlew :androidApp:testDebugUnitTest :sharedLogic:testAndroidHostTest :sharedUI:testAndroidHostTest`.
+- **iOS** builds the SwiftUI app for the simulator and runs the shared Kotlin tests with `./gradlew :sharedLogic:iosSimulatorArm64Test` on an Apple silicon Mac with Xcode.
+
+Tests in `sharedLogic/src/commonTest` run on both platforms.
+
 Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html).
