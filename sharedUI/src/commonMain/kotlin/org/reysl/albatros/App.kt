@@ -46,7 +46,7 @@ fun App(
     stored: String,
     onSave: (String) -> Unit,
     goals: GoalStore,
-    onCreateGoal: (LifeArea, String, String) -> Unit,
+    onUpdateGoals: ((GoalStore) -> GoalStore) -> Unit,
     now: () -> Long,
     date: (Long) -> String,
 ) {
@@ -55,6 +55,7 @@ fun App(
     var panel by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf("") }
     var selectedGoal by rememberSaveable { mutableStateOf("") }
+    var editingActionId by rememberSaveable { mutableStateOf<String?>(null) }
     var fromList by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
     fun openArea(row: AreaScore, list: Boolean) {
@@ -158,7 +159,7 @@ fun App(
                             GoalBackButton { panel = "area" }
                             GoalForm(area) { title, description ->
                                 if (panel == "newGoal") {
-                                    onCreateGoal(area, title, description)
+                                    onUpdateGoals { it.add(area, title, description) }
                                     panel = "area"
                                 }
                             }
@@ -166,8 +167,43 @@ fun App(
                         "goal" -> {
                             val area = journal.rows.first { it.area.id == selected }.area
                             GoalBackButton { panel = "area" }
-                            goals.goalsIn(area.id).firstOrNull { it.id == selectedGoal }?.let {
-                                GoalDetails(it, area)
+                            goals.goal(selectedGoal)?.let { goal ->
+                                GoalDetails(
+                                    goal = goal,
+                                    area = area,
+                                    onAddAction = {
+                                        editingActionId = null
+                                        panel = "action"
+                                    },
+                                    onEditAction = { action ->
+                                        editingActionId = action.id
+                                        panel = "action"
+                                    },
+                                    onComplete = { action, completed ->
+                                        onUpdateGoals { it.setActionCompleted(goal.id, action.id, completed) }
+                                    },
+                                    onDelete = { action ->
+                                        onUpdateGoals { it.removeAction(goal.id, action.id) }
+                                    },
+                                    onAchieved = { achieved ->
+                                        onUpdateGoals { it.setGoalAchieved(goal.id, achieved) }
+                                    },
+                                )
+                            }
+                        }
+                        "action" -> goals.goal(selectedGoal)?.let { goal ->
+                            val action = goal.actions.firstOrNull { it.id == editingActionId }
+                            TextButton({ panel = "goal" }) { Copy("‹  К цели", 14, teal) }
+                            if (editingActionId == null || action != null) {
+                                ActionForm(goal, action) { title, description ->
+                                    if (panel == "action") {
+                                        onUpdateGoals {
+                                            if (action == null) it.addAction(goal.id, title, description)
+                                            else it.editAction(goal.id, action.id, title, description)
+                                        }
+                                        panel = "goal"
+                                    }
+                                }
                             }
                         }
                         "audit" -> AuditForm(journal) { values ->
