@@ -55,11 +55,13 @@ xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
 
 ## Pull request checks
 
-Every pull request targeting `main` runs two independent jobs in [Mobile CI](.github/workflows/mobile.yml).
+Every pull request targeting `main` runs Mobile CI. Changes confined to `androidApp` or `sharedUI` select Android, and changes confined to `iosApp` select iOS. Changes to `sharedLogic`, build settings, the workflow, or any unclassified file select both platforms. Pull requests limited to `README.md`, `AGENTS.md`, or Markdown files in `docs/` skip both platform jobs. [Mobile CI workflow](.github/workflows/mobile.yml)
 
 - **Android** builds the debug APK and runs JVM unit tests for the app, shared logic and Compose UI. Run the tests locally with `./gradlew :androidApp:testDebugUnitTest :sharedLogic:testAndroidHostTest :sharedUI:testAndroidHostTest`.
 - **iOS** builds the SwiftUI app for the simulator on the GitHub-hosted `macos-26` runner and runs the shared Kotlin tests with `./gradlew :sharedLogic:iosSimulatorArm64Test` on an Apple silicon Mac with Xcode.
 
 Tests in `sharedLogic/src/commonTest` run on both platforms.
+
+GitHub requires the **Mobile CI result** check before merging into `main`. It passes when platform selection and every selected job succeed.
 
 Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html).
