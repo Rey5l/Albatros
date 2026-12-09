@@ -1,0 +1,45 @@
+*.iml
+.kotlin
+.gradle
+**/build/
+xcuserdata
+!src/**/build/
+local.properties
+.idea
+.DS_Store
+captures
+.externalNativeBuild
+.cxx
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+**/xcshareddata/WorkspaceSettings.xcsettings
+node_modules/
+
+# Android and iOS build products
+*.apk
+*.aab
+*.ipa
+DerivedData/
+*.xcarchive/
+*.xcresult/
+*.xcuserstate
+
+# Local signing credentials
+*.jks
+*.keystore
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+keystore.properties
+key.properties
+signing.properties
+
+# Local environment overrides
+.env
+.env.*
+!.env.example
+!.env.sample
