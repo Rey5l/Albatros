@@ -74,7 +74,9 @@ internal fun AreaDetails(
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Copy(goal.title, 16, ink, true)
-                Copy("Нет действий", 13, quiet)
+                val progress = goal.progress
+                val summary = if (progress.total == 0) "Нет действий" else "Выполнено ${progress.completed} из ${progress.total}"
+                Copy(summary, 13, quiet)
             }
             Glyph("next", quiet, Modifier.size(14.dp))
         }
@@ -165,13 +167,4 @@ internal fun GoalForm(area: LifeArea, onCreate: (String, String) -> Unit) {
         shape = RoundedCornerShape(15.dp),
     )
     ActionButton("Создать цель", isValidGoalTitle(title)) { onCreate(title, description) }
-}
-
-@Composable
-internal fun GoalDetails(goal: Goal, area: LifeArea) {
-    Box(Modifier.background(mint, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 5.dp)) {
-        Copy(area.title, 13, teal, true)
-    }
-    Copy(goal.title, 28, ink, true)
-    if (goal.descriptionText.isNotEmpty()) Copy(goal.descriptionText, 16, quiet)
 }

@@ -28,8 +28,8 @@ class MainActivity : ComponentActivity() {
                     stored = it
                 },
                 goals = goals,
-                onCreateGoal = { area, title, description ->
-                    goals = goals.add(area, title, description)
+                onUpdateGoals = { update ->
+                    goals = update(goals)
                     preferences.edit().putString("goals", goals.encode()).apply()
                 },
                 now = System::currentTimeMillis,

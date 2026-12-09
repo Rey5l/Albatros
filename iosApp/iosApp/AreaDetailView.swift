@@ -53,12 +53,14 @@ struct AreaDetailView<Audit: View>: View {
                 }
                 ForEach(goals, id: \.id) { goal in
                     NavigationLink {
-                        GoalDetailView(goal: goal, area: row.area)
+                        GoalDetailView(goalID: goal.id, area: row.area, storedGoals: $storedGoals)
                     } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(goal.title).font(.headline)
-                                Text("Нет действий").font(.caption).foregroundStyle(LifeStyle.quiet)
+                                let progress = goal.progress
+                                Text(progress.total == 0 ? "Нет действий" : "Выполнено \(progress.completed) из \(progress.total)")
+                                    .font(.caption).foregroundStyle(LifeStyle.quiet)
                             }
                             Spacer()
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(LifeStyle.quiet)
@@ -176,25 +178,5 @@ private struct GoalFormView: View {
             }
         }
         .foregroundStyle(LifeStyle.ink).tint(LifeStyle.teal)
-    }
-}
-
-private struct GoalDetailView: View {
-    let goal: Goal
-    let area: LifeArea
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(area.title).font(.caption.weight(.semibold)).foregroundStyle(LifeStyle.teal)
-                    .padding(.horizontal, 12).padding(.vertical, 5).background(LifeStyle.mint, in: .capsule)
-                Text(goal.title).font(.largeTitle.weight(.semibold))
-                if !goal.descriptionText.isEmpty {
-                    Text(goal.descriptionText).foregroundStyle(LifeStyle.quiet)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(22)
-        }
-        .background(LifeStyle.paper).navigationTitle("Цель").navigationBarTitleDisplayMode(.inline)
     }
 }
