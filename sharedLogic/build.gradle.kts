@@ -1,8 +1,15 @@
+import org.gradle.api.tasks.testing.AbstractTestTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.androidMultiplatformLibrary)
+}
+
+tasks.withType<AbstractTestTask>().configureEach {
+    testLogging {
+        events("passed")
+    }
 }
 
 kotlin {

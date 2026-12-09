@@ -20,10 +20,21 @@ class MainActivity : ComponentActivity() {
         val formatter = SimpleDateFormat("d MMM yyyy", Locale.forLanguageTag("ru"))
         setContent {
             var stored by remember { mutableStateOf(preferences.getString("audits", "").orEmpty()) }
-            App(stored, onSave = {
-                preferences.edit().putString("audits", it).apply()
-                stored = it
-            }, now = System::currentTimeMillis, date = { formatter.format(Date(it)) })
+            var goals by remember { mutableStateOf(GoalStore(preferences.getString("goals", "").orEmpty())) }
+            App(
+                stored = stored,
+                onSave = {
+                    preferences.edit().putString("audits", it).apply()
+                    stored = it
+                },
+                goals = goals,
+                onCreateGoal = { area, title, description ->
+                    goals = goals.add(area, title, description)
+                    preferences.edit().putString("goals", goals.encode()).apply()
+                },
+                now = System::currentTimeMillis,
+                date = { formatter.format(Date(it)) },
+            )
         }
     }
 }

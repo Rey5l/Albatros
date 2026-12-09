@@ -42,11 +42,19 @@ internal fun ActionButton(title: String, enabled: Boolean = true, onClick: () ->
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun App(stored: String, onSave: (String) -> Unit, now: () -> Long, date: (Long) -> String) {
+fun App(
+    stored: String,
+    onSave: (String) -> Unit,
+    goals: GoalStore,
+    onCreateGoal: (LifeArea, String, String) -> Unit,
+    now: () -> Long,
+    date: (Long) -> String,
+) {
     val journal = remember(stored) { LifeJournal(stored) }
     var tab by rememberSaveable { mutableStateOf("life") }
     var panel by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf("") }
+    var selectedGoal by rememberSaveable { mutableStateOf("") }
     var fromList by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
     fun openArea(row: AreaScore, list: Boolean) {
@@ -132,21 +140,35 @@ fun App(stored: String, onSave: (String) -> Unit, now: () -> Long, date: (Long) 
                             TextButton({ panel = if (fromList) "all" else "" }) {
                                 Copy(if (fromList) "‹  Все сферы" else "‹  Моя жизнь", 14, teal)
                             }
-                            AreaIcon(row.area.id)
-                            Copy(row.area.title, 28, ink, true)
-                            Copy(row.area.prompt, 15, quiet)
-                            Copy("${row.score} из 10", 28, teal, true)
-                            if (journal.isExample) Copy("Пример оценки. Пройдите аудит, чтобы сохранить свою.", 14, quiet)
-                            else {
-                                Copy("История оценок", 18, ink, true)
-                                journal.history(row.area.id).forEach {
-                                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                        Copy(date(it.atMillis), 14, quiet)
-                                        Copy("${it.score} / 10", 14, teal, true)
-                                    }
+                            AreaDetails(
+                                row = row,
+                                history = journal.history(row.area.id).sortedBy { it.atMillis },
+                                goals = goals.goalsIn(row.area.id),
+                                date = date,
+                                onCreateGoal = { panel = "newGoal" },
+                                onOpenGoal = {
+                                    selectedGoal = it.id
+                                    panel = "goal"
+                                },
+                                onAudit = { panel = "audit" },
+                            )
+                        }
+                        "newGoal" -> {
+                            val area = journal.rows.first { it.area.id == selected }.area
+                            GoalBackButton { panel = "area" }
+                            GoalForm(area) { title, description ->
+                                if (panel == "newGoal") {
+                                    onCreateGoal(area, title, description)
+                                    panel = "area"
                                 }
                             }
-                            ActionButton("Пройти аудит") { panel = "audit" }
+                        }
+                        "goal" -> {
+                            val area = journal.rows.first { it.area.id == selected }.area
+                            GoalBackButton { panel = "area" }
+                            goals.goalsIn(area.id).firstOrNull { it.id == selectedGoal }?.let {
+                                GoalDetails(it, area)
+                            }
                         }
                         "audit" -> AuditForm(journal) { values ->
                             onSave(journal.record(now(), values).encode())
@@ -168,7 +190,7 @@ private fun Legend(label: String, color: Color) {
 }
 
 @Composable
-private fun AreaIcon(id: String) {
+internal fun AreaIcon(id: String) {
     val olive = id == "money"
     Box(Modifier.size(43.dp).background(if (olive) Color(0xFFEDF1DF) else mint, RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center) {
