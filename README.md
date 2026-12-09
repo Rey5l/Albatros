@@ -1,28 +1,56 @@
-This is a Kotlin Multiplatform project targeting Android, iOS.
+# Albatros
 
-* [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+This is a Kotlin Multiplatform project targeting Android and iOS. The planned app connects life-area ratings, goals and daily actions through a weekly review. The current Android and iOS apps show a starter screen with a **Click me!** button. [MVP specification (in Russian)](docs/mvp.md)
 
-* [/sharedLogic](./sharedLogic/src) is for the code that will be shared between app targets in the project.
-  The most important subfolder is [commonMain](./sharedLogic/src/commonMain/kotlin). If preferred, you
-  can add code to the platform-specific folders here too.
+## Project layout
 
-* [/sharedUI](./sharedUI/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./sharedUI/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./sharedUI/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./sharedUI/src/jvmMain/kotlin)
-    folder is the appropriate location.
+- [androidApp](androidApp) contains the Android application and its launch activity.
+- [iosApp](iosApp/iosApp) contains the iOS application and its SwiftUI views.
+- [sharedLogic](sharedLogic/src) contains Kotlin code shared between Android and iOS. Put shared logic in [commonMain](sharedLogic/src/commonMain/kotlin) and platform-specific implementations in the corresponding source sets.
+- [sharedUI](sharedUI/src) contains the Compose UI used by the Android app. The iOS app uses SwiftUI and imports the `SharedLogic` framework.
 
-### Running the apps
+## Before you build
 
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
+Run the commands below from the repository root. Use the included Gradle Wrapper (`./gradlew` on macOS and Linux, `.\gradlew.bat` on Windows). The first build needs internet access to download Gradle and dependencies.
 
-- Android app: `./gradlew :androidApp:assembleDebug`
-- iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+Install Azul Zulu JDK 21, the JDK selected by the project's [Gradle daemon configuration](gradle/gradle-daemon-jvm.properties). Make Java available to the wrapper through `JAVA_HOME` or `PATH`. On macOS, install the JDK system-wide so the Gradle build phase in Xcode can find it too.
 
----
+## Android
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+1. Open the repository root in Android Studio and let Gradle sync. In **SDK Manager**, install Android SDK Platform **37.1** and Android SDK Platform-Tools. For a terminal-only build, set `ANDROID_HOME` to the SDK directory and add its `platform-tools` directory to `PATH` for `adb`.
+2. Start an emulator in **Device Manager**, or connect a device with USB debugging enabled. The app supports Android API **24** and later.
+3. Select the `androidApp` run configuration and the device, then click **Run**.
+
+Build the debug APK from a terminal with the Gradle Wrapper.
+
+```sh
+./gradlew :androidApp:assembleDebug
+```
+
+The APK is written to `androidApp/build/outputs/apk/debug/androidApp-debug.apk`. For a terminal launch, connect one device and check that `adb devices` lists its status as `device`. Then install the debug build and start its main activity.
+
+```sh
+./gradlew :androidApp:installDebug
+adb shell am start -W -n org.reysl.albatros/.MainActivity
+```
+
+## iOS
+
+1. On a Mac with Apple silicon, install Xcode and an iOS Simulator runtime for **iOS 18.2 or later**. Open Xcode once to finish component installation. In **Xcode → Settings → Locations**, select that Xcode installation under **Command Line Tools**.
+2. Open the [Xcode project](iosApp/iosApp.xcodeproj) from the repository root.
+
+   ```sh
+   open iosApp/iosApp.xcodeproj
+   ```
+
+3. Select the **iosApp** scheme and an iPhone simulator. Choose **Product → Run** (⌘R) to build and launch Albatros. The **Compile Kotlin Framework** build phase runs Gradle to build and embed `SharedLogic`.
+4. To run on a physical iPhone, select your Apple development team under **iosApp → Signing & Capabilities**, select the connected iPhone as the destination, and run the same scheme.
+
+You can also build the debug app for the simulator from a terminal.
+
+```sh
+xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
+  -configuration Debug -destination 'generic/platform=iOS Simulator' build
+```
+
+Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html).
