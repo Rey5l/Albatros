@@ -8,7 +8,7 @@ private let dateFormat: DateFormatter = {
     return format
 }()
 
-private func auditDate(_ millis: Int64) -> String {
+func auditDate(_ millis: Int64) -> String {
     dateFormat.string(from: Date(timeIntervalSince1970: Double(millis) / 1000))
 }
 
@@ -117,25 +117,9 @@ struct ContentView: View {
     }
 
     private func detail(_ row: AreaScore, _ journal: LifeJournal) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                areaIcon(row.area.id)
-                Text(row.area.title).font(.largeTitle.weight(.semibold))
-                Text(row.area.prompt).foregroundStyle(LifeStyle.quiet)
-                Text("\(row.score) из 10").font(.title.bold()).foregroundStyle(LifeStyle.teal)
-                if journal.isExample {
-                    Text("Пример оценки. Пройдите аудит, чтобы сохранить свою.").foregroundStyle(LifeStyle.quiet)
-                } else {
-                    Text("История оценок").font(.headline)
-                    ForEach(Array(journal.history(areaId: row.area.id).enumerated()), id: \.offset) { _, point in
-                        HStack { Text(auditDate(point.atMillis)); Spacer(); Text("\(point.score) / 10") }
-                    }
-                }
-                NavigationLink {
-                    audit(journal)
-                } label: { primaryLabel("Пройти аудит") }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
-        }.background(LifeStyle.paper).navigationTitle("Сфера жизни").navigationBarTitleDisplayMode(.inline)
+        AreaDetailView(row: row, history: journal.history(areaId: row.area.id).sorted { $0.atMillis < $1.atMillis }) {
+            audit(journal)
+        }
     }
 
     private func audit(_ journal: LifeJournal) -> some View {
@@ -170,7 +154,7 @@ private let symbols = ["confidence": "shield", "money": "wallet.bifold", "growth
     "family": "house", "creativity": "pencil", "health": "heart", "freedom": "location.north",
     "love": "heart", "beauty": "sparkle", "work": "briefcase", "friends": "person.2", "activity": "waveform.path.ecg"]
 
-private func areaIcon(_ id: String) -> some View {
+func areaIcon(_ id: String) -> some View {
     Image(systemName: symbols[id] ?? "circle").font(.system(size: 19, weight: .medium))
         .foregroundStyle(id == "money" ? Color(red: 0.39, green: 0.49, blue: 0.25) : LifeStyle.teal)
         .frame(width: 43, height: 43)
@@ -194,7 +178,7 @@ private func areaRow(_ row: AreaScore) -> some View {
     }.padding(14).foregroundStyle(LifeStyle.ink).background(.white, in: .rect(cornerRadius: 20))
 }
 
-private func primaryLabel(_ title: String) -> some View {
+func primaryLabel(_ title: String) -> some View {
     Text(title).font(.headline).frame(maxWidth: .infinity, minHeight: 48)
         .foregroundStyle(.white).background(LifeStyle.teal, in: .rect(cornerRadius: 15))
 }
