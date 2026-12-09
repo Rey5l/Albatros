@@ -1,0 +1,55 @@
+name: Mobile CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '21'
+          cache: gradle
+      - name: Install Android SDK Platform 37.1
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1"'
+      - name: Build debug APK
+        run: ./gradlew :androidApp:assembleDebug
+      - name: Run Android unit tests
+        run: >-
+          ./gradlew :androidApp:testDebugUnitTest
+          :sharedLogic:testAndroidHostTest :sharedUI:testAndroidHostTest
+
+  ios:
+    name: iOS
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '21'
+          cache: gradle
+      - name: Build SwiftUI app for iOS Simulator
+        run: >-
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp
+          -configuration Debug -destination 'generic/platform=iOS Simulator' build
+      - name: Run shared tests on iOS Simulator
+        run: ./gradlew :sharedLogic:iosSimulatorArm64Test
