@@ -13,19 +13,22 @@ func auditDate(_ millis: Int64) -> String {
 }
 
 private enum LifeSheet: Identifiable {
-    case all, audit, area(String)
+    case all, audit, area(String), goal(String)
     var id: String {
         switch self {
         case .all: "all"
         case .audit: "audit"
         case .area(let id): "area-" + id
+        case .goal(let id): "goal-" + id
         }
     }
 }
 
 struct ContentView: View {
     @AppStorage("life_balance.audits") private var stored = ""
+    @AppStorage("life_balance.goals") private var storedGoals = ""
     @State private var lifeTab = true
+    @State private var showCompletedActions = false
     @State private var sheet: LifeSheet?
 
     var body: some View {
@@ -78,11 +81,9 @@ struct ContentView: View {
                     .padding(.horizontal, 22).padding(.vertical, 16)
                 }
             } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Действия").font(.largeTitle.bold())
-                    Text("Здесь появятся действия из ваших целей.").foregroundStyle(LifeStyle.quiet)
-                    Spacer()
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
+                ActionsView(storedGoals: $storedGoals, showCompleted: $showCompletedActions) { goalID in
+                    sheet = .goal(goalID)
+                }
             }
             Divider()
             HStack(spacing: 0) {
@@ -109,6 +110,16 @@ struct ContentView: View {
                         .background(LifeStyle.paper)
                 case .area(let id):
                     if let row = journal.rows.first(where: { $0.area.id == id }) { detail(row, journal) }
+                case .goal(let id):
+                    if let goal = GoalStore(stored: storedGoals).goal(id: id),
+                       let row = journal.rows.first(where: { $0.area.id == goal.areaId }) {
+                        GoalDetailView(goalID: id, area: row.area, storedGoals: $storedGoals)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button("К действиям") { sheet = nil }.foregroundStyle(LifeStyle.teal)
+                                }
+                            }
+                    }
                 }
             }
             .buttonStyle(.plain).tint(LifeStyle.teal).foregroundStyle(LifeStyle.ink)
@@ -117,7 +128,11 @@ struct ContentView: View {
     }
 
     private func detail(_ row: AreaScore, _ journal: LifeJournal) -> some View {
-        AreaDetailView(row: row, history: journal.history(areaId: row.area.id).sorted { $0.atMillis < $1.atMillis }) {
+        AreaDetailView(
+            row: row,
+            history: journal.history(areaId: row.area.id).sorted { $0.atMillis < $1.atMillis },
+            storedGoals: $storedGoals
+        ) {
             audit(journal)
         }
     }

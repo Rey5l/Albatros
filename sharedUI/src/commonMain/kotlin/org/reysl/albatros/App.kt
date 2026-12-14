@@ -52,6 +52,7 @@ fun App(
 ) {
     val journal = remember(stored) { LifeJournal(stored) }
     var tab by rememberSaveable { mutableStateOf("life") }
+    var showCompletedActions by rememberSaveable { mutableStateOf(false) }
     var panel by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf("") }
     var selectedGoal by rememberSaveable { mutableStateOf("") }
@@ -105,10 +106,19 @@ fun App(
                     Spacer(Modifier.height(2.dp))
                 }
             } else {
-                Column(Modifier.weight(1f).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Copy("Действия", 30, ink, true)
-                    Copy("Здесь появятся действия из ваших целей.", 16, quiet)
-                }
+                ActionsScreen(
+                    goals = goals,
+                    showCompleted = showCompletedActions,
+                    onFilterChange = { showCompletedActions = it },
+                    onComplete = { item, completed ->
+                        onUpdateGoals { it.setActionCompleted(item.goalId, item.action.id, completed) }
+                    },
+                    onOpenGoal = { goalId ->
+                        selectedGoal = goalId
+                        panel = "goal"
+                    },
+                    modifier = Modifier.weight(1f),
+                )
             }
             HorizontalDivider(color = Color(0xFFE6E8E1))
             Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 6.dp)) {
@@ -127,7 +137,7 @@ fun App(
             ModalBottomSheet(onDismissRequest = { panel = "" }, sheetState = rememberBottomSheetState(
                 initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
                 containerColor = paper) {
-                val sheetScroll = key(panel, selected) { rememberScrollState() }
+                val sheetScroll = key(panel, selected, selectedGoal) { rememberScrollState() }
                 Column(Modifier.fillMaxWidth().verticalScroll(sheetScroll).padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (panel) {
@@ -165,12 +175,20 @@ fun App(
                             }
                         }
                         "goal" -> {
-                            val area = journal.rows.first { it.area.id == selected }.area
-                            GoalBackButton { panel = "area" }
+                            val fromActions = tab == "actions"
+                            val previousPanel = if (fromActions) "" else "area"
                             goals.goal(selectedGoal)?.let { goal ->
+                                val area = journal.rows.first { it.area.id == goal.areaId }.area
                                 GoalDetails(
                                     goal = goal,
                                     area = area,
+                                    backTitle = if (fromActions) "К действиям" else "К сфере",
+                                    onBack = { panel = previousPanel },
+                                    onEditGoal = { panel = "editGoal" },
+                                    onDeleteGoal = {
+                                        onUpdateGoals { it.removeGoal(goal.id) }
+                                        panel = previousPanel
+                                    },
                                     onAddAction = {
                                         editingActionId = null
                                         panel = "action"
@@ -182,13 +200,23 @@ fun App(
                                     onComplete = { action, completed ->
                                         onUpdateGoals { it.setActionCompleted(goal.id, action.id, completed) }
                                     },
-                                    onDelete = { action ->
+                                    onDeleteAction = { action ->
                                         onUpdateGoals { it.removeAction(goal.id, action.id) }
                                     },
                                     onAchieved = { achieved ->
                                         onUpdateGoals { it.setGoalAchieved(goal.id, achieved) }
                                     },
                                 )
+                            }
+                        }
+                        "editGoal" -> goals.goal(selectedGoal)?.let { goal ->
+                            val area = journal.rows.first { it.area.id == goal.areaId }.area
+                            GoalBackButton("К цели") { panel = "goal" }
+                            GoalForm(area, goal) { title, description ->
+                                if (panel == "editGoal") {
+                                    onUpdateGoals { it.editGoal(goal.id, title, description) }
+                                    panel = "goal"
+                                }
                             }
                         }
                         "action" -> goals.goal(selectedGoal)?.let { goal ->

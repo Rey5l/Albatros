@@ -17,17 +17,38 @@ private enum ActionEditor: Identifiable {
     }
 }
 
+private enum GoalDeletion {
+    case goal(Goal), action(GoalAction)
+
+    var title: String {
+        switch self {
+        case .goal: "Удалить цель?"
+        case .action: "Удалить действие?"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .goal(let goal): "Цель «\(goal.title)» и все её действия будут удалены."
+        case .action(let action): action.title
+        }
+    }
+}
+
 struct GoalDetailView: View {
     let goalID: String
     let area: LifeArea
     @Binding var storedGoals: String
+    @Environment(\.dismiss) private var dismiss
     @State private var editor: ActionEditor?
-    @State private var pendingDeletion: GoalAction?
+    @State private var showingGoalEditor = false
+    @State private var pendingDeletion: GoalDeletion?
     @State private var showingDelete = false
 
     var body: some View {
+        let goal = GoalStore(stored: storedGoals).goal(id: goalID)
         ScrollView {
-            if let goal = GoalStore(stored: storedGoals).goal(id: goalID) {
+            if let goal {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         Text(area.title).font(.caption.weight(.semibold)).foregroundStyle(LifeStyle.teal)
@@ -73,14 +94,46 @@ struct GoalDetailView: View {
             }
         }
         .background(LifeStyle.paper).navigationTitle("Цель").navigationBarTitleDisplayMode(.inline)
-        .alert("Удалить действие?", isPresented: $showingDelete, presenting: pendingDeletion) { action in
+        .toolbar {
+            if let goal {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button("Редактировать цель") { showingGoalEditor = true }
+                        Button("Удалить цель", role: .destructive) {
+                            pendingDeletion = .goal(goal)
+                            showingDelete = true
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis").foregroundStyle(LifeStyle.teal)
+                    }
+                    .accessibilityLabel("Параметры цели")
+                }
+            }
+        }
+        .sheet(isPresented: $showingGoalEditor) {
+            if let goal {
+                GoalFormView(area: area, goal: goal) { title, description in
+                    guard showingGoalEditor else { return }
+                    update { $0.editGoal(goalId: goalID, title: title, description: description) }
+                    showingGoalEditor = false
+                }
+                .presentationDragIndicator(.visible)
+            }
+        }
+        .alert(pendingDeletion?.title ?? "", isPresented: $showingDelete, presenting: pendingDeletion) { deletion in
             Button("Удалить", role: .destructive) {
-                update { $0.removeAction(goalId: goalID, actionId: action.id) }
                 pendingDeletion = nil
+                switch deletion {
+                case .goal:
+                    dismiss()
+                    update { $0.removeGoal(goalId: goalID) }
+                case .action(let action):
+                    update { $0.removeAction(goalId: goalID, actionId: action.id) }
+                }
             }
             Button("Отмена", role: .cancel) { pendingDeletion = nil }
-        } message: { action in
-            Text(action.title)
+        } message: { deletion in
+            Text(deletion.message)
         }
     }
 
@@ -121,7 +174,7 @@ struct GoalDetailView: View {
             Menu {
                 Button("Редактировать") { editor = .edit(action) }
                 Button("Удалить", role: .destructive) {
-                    pendingDeletion = action
+                    pendingDeletion = .action(action)
                     showingDelete = true
                 }
             } label: {
