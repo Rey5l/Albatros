@@ -29,14 +29,42 @@ private val cardShape = RoundedCornerShape(20.dp)
 internal fun GoalDetails(
     goal: Goal,
     area: LifeArea,
+    backTitle: String,
+    onBack: () -> Unit,
+    onEditGoal: () -> Unit,
+    onDeleteGoal: () -> Unit,
     onAddAction: () -> Unit,
     onEditAction: (GoalAction) -> Unit,
     onComplete: (GoalAction, Boolean) -> Unit,
-    onDelete: (GoalAction) -> Unit,
+    onDeleteAction: (GoalAction) -> Unit,
     onAchieved: (Boolean) -> Unit,
 ) {
     var pendingDeletionId by rememberSaveable(goal.id) { mutableStateOf<String?>(null) }
+    var goalMenuOpen by remember { mutableStateOf(false) }
+    var showingGoalDeletion by rememberSaveable(goal.id) { mutableStateOf(false) }
     val progress = goal.progress
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        GoalBackButton(backTitle, onBack)
+        Box {
+            IconButton(
+                onClick = { goalMenuOpen = true },
+                modifier = Modifier.semantics { contentDescription = "Параметры цели" },
+            ) { Copy("⋯", 24, quiet) }
+            DropdownMenu(expanded = goalMenuOpen, onDismissRequest = { goalMenuOpen = false }) {
+                DropdownMenuItem(text = { Text("Редактировать цель") }, onClick = {
+                    goalMenuOpen = false
+                    onEditGoal()
+                })
+                DropdownMenuItem(
+                    text = { Text("Удалить цель", color = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        goalMenuOpen = false
+                        showingGoalDeletion = true
+                    },
+                )
+            }
+        }
+    }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Box(Modifier.background(mint, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 5.dp)) {
             Copy(area.title, 13, teal, true)
@@ -85,7 +113,22 @@ internal fun GoalDetails(
             confirmButton = {
                 TextButton({
                     pendingDeletionId = null
-                    onDelete(action)
+                    onDeleteAction(action)
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            },
+        )
+    }
+
+    if (showingGoalDeletion) {
+        AlertDialog(
+            onDismissRequest = { showingGoalDeletion = false },
+            title = { Copy("Удалить цель?", 20, ink, true) },
+            text = { Copy("Цель «${goal.title}» и все её действия будут удалены.") },
+            dismissButton = { TextButton({ showingGoalDeletion = false }) { Text("Отмена") } },
+            confirmButton = {
+                TextButton({
+                    showingGoalDeletion = false
+                    onDeleteGoal()
                 }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
             },
         )

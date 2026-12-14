@@ -12,6 +12,13 @@ data class GoalAction(
     val isCompleted: Boolean = false,
 )
 
+data class GoalActionItem(
+    val action: GoalAction,
+    val goalId: String,
+    val goalTitle: String,
+    val area: LifeArea,
+)
+
 data class GoalProgress(val completed: Int, val total: Int) {
     val fraction: Double get() = if (total == 0) 0.0 else completed.toDouble() / total
     val percent: Int get() = if (fraction == 1.0) 100 else (fraction * 100).roundToInt().coerceAtMost(99)
@@ -39,12 +46,33 @@ class GoalStore private constructor(private val goals: List<Goal>) {
 
     fun goal(id: String): Goal? = goals.firstOrNull { it.id == id }
 
+    fun actionsForActiveGoals(completed: Boolean): List<GoalActionItem> = buildList {
+        for (goal in goals) {
+            if (goal.isAchieved) continue
+            val area = lifeAreas.firstOrNull { it.id == goal.areaId } ?: continue
+            for (action in goal.actions) {
+                if (action.isCompleted == completed) {
+                    add(GoalActionItem(action, goal.id, goal.title, area))
+                }
+            }
+        }
+    }
+
     @OptIn(ExperimentalUuidApi::class)
     fun add(area: LifeArea, title: String, description: String): GoalStore {
         require(isValidGoalTitle(title))
         val goal = Goal(Uuid.random().toString(), area.id, title.trim(), description.trim())
         return GoalStore(goals + goal)
     }
+
+    fun editGoal(goalId: String, title: String, description: String): GoalStore {
+        require(isValidGoalTitle(title))
+        return updateGoal(goalId) { goal ->
+            goal.copy(title = title.trim(), descriptionText = description.trim())
+        }
+    }
+
+    fun removeGoal(goalId: String): GoalStore = GoalStore(goals.filterNot { it.id == goalId })
 
     @OptIn(ExperimentalUuidApi::class)
     fun addAction(goalId: String, title: String, description: String): GoalStore {

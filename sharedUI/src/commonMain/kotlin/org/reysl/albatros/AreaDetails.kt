@@ -131,15 +131,15 @@ private fun RatingChart(history: List<RatingPoint>, date: (Long) -> String) {
 }
 
 @Composable
-internal fun GoalBackButton(onBack: () -> Unit) {
-    TextButton(onBack) { Copy("‹  К сфере", 14, teal) }
+internal fun GoalBackButton(title: String = "К сфере", onBack: () -> Unit) {
+    TextButton(onBack) { Copy("‹  $title", 14, teal) }
 }
 
 @Composable
-internal fun GoalForm(area: LifeArea, onCreate: (String, String) -> Unit) {
-    var title by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
-    Copy("Новая цель", 28, ink, true)
+internal fun GoalForm(area: LifeArea, goal: Goal? = null, onSave: (String, String) -> Unit) {
+    var title by rememberSaveable(goal?.id) { mutableStateOf(goal?.title.orEmpty()) }
+    var description by rememberSaveable(goal?.id) { mutableStateOf(goal?.descriptionText.orEmpty()) }
+    Copy(if (goal == null) "Новая цель" else "Редактировать цель", 28, ink, true)
     OutlinedTextField(
         value = title,
         onValueChange = { title = it },
@@ -166,5 +166,7 @@ internal fun GoalForm(area: LifeArea, onCreate: (String, String) -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(15.dp),
     )
-    ActionButton("Создать цель", isValidGoalTitle(title)) { onCreate(title, description) }
+    ActionButton(if (goal == null) "Создать цель" else "Сохранить", isValidGoalTitle(title)) {
+        onSave(title, description)
+    }
 }

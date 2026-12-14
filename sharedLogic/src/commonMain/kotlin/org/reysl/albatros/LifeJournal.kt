@@ -2,7 +2,7 @@ package org.reysl.albatros
 
 data class LifeArea(val id: String, val title: String, val prompt: String)
 
-private val wheel = listOf(
+internal val lifeAreas = listOf(
     LifeArea("confidence", "Уверенность", "Вера в свои решения"),
     LifeArea("money", "Деньги", "Спокойствие за будущее"),
     LifeArea("growth", "Саморазвитие", "Время для нового"),
@@ -36,7 +36,7 @@ class LifeJournal private constructor(private val audits: List<Audit>) {
 
     val isExample = audits.isEmpty()
     val lastAuditMillis: Long = audits.lastOrNull()?.atMillis ?: 0L
-    val rows = wheel.mapIndexed { index, area ->
+    val rows = lifeAreas.mapIndexed { index, area ->
         AreaScore(area, audits.lastOrNull()?.scores?.getValue(area.id) ?: example[index],
             audits.getOrNull(audits.size - 2)?.scores?.getValue(area.id))
     }
@@ -52,24 +52,24 @@ class LifeJournal private constructor(private val audits: List<Audit>) {
 
     fun record(atMillis: Long, ratings: List<AreaRating>): LifeJournal {
         val scores = ratings.associate { it.areaId to it.score }
-        require(atMillis > 0 && ratings.size == wheel.size && valid(scores))
+        require(atMillis > 0 && ratings.size == lifeAreas.size && valid(scores))
         return LifeJournal(audits + Audit(atMillis, scores))
     }
 
     fun encode(): String = audits.joinToString("\n") { audit ->
-        audit.atMillis.toString() + "|" + wheel.joinToString(",") { area ->
+        audit.atMillis.toString() + "|" + lifeAreas.joinToString(",") { area ->
             "${area.id}=${audit.scores.getValue(area.id)}"
         }
     }
 
     private companion object {
         fun valid(scores: Map<String, Int>) =
-            scores.size == wheel.size && wheel.all { scores[it.id] in 1..10 }
+            scores.size == lifeAreas.size && lifeAreas.all { scores[it.id] in 1..10 }
 
         fun decode(line: String): Audit? {
             val timestamp = line.substringBefore('|').toLongOrNull() ?: return null
             val entries = line.substringAfter('|', "").split(',')
-            if (timestamp <= 0 || entries.size != wheel.size) return null
+            if (timestamp <= 0 || entries.size != lifeAreas.size) return null
             val scores = entries.associate { entry ->
                 val score = entry.substringAfter('=', "").toIntOrNull() ?: return null
                 entry.substringBefore('=') to score

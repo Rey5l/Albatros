@@ -5,9 +5,9 @@ import SwiftUI
 struct AreaDetailView<Audit: View>: View {
     let row: AreaScore
     let history: [RatingPoint]
+    @Binding var storedGoals: String
     @ViewBuilder let audit: () -> Audit
 
-    @AppStorage("life_balance.goals") private var storedGoals = ""
     @State private var showingNewGoal = false
 
     var body: some View {
@@ -133,19 +133,28 @@ private struct RatingChart: View {
     }
 }
 
-private struct GoalFormView: View {
+struct GoalFormView: View {
     let area: LifeArea
-    let onCreate: (String, String) -> Void
+    let goal: Goal?
+    let onSave: (String, String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var title = ""
-    @State private var description = ""
+    @State private var title: String
+    @State private var description: String
+
+    init(area: LifeArea, goal: Goal? = nil, onSave: @escaping (String, String) -> Void) {
+        self.area = area
+        self.goal = goal
+        self.onSave = onSave
+        _title = State(initialValue: goal?.title ?? "")
+        _description = State(initialValue: goal?.descriptionText ?? "")
+    }
 
     var body: some View {
-        let canCreate = GoalStoreKt.isValidGoalTitle(title: title)
+        let canSave = GoalStoreKt.isValidGoalTitle(title: title)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Новая цель").font(.largeTitle.weight(.semibold))
+                    Text(goal == nil ? "Новая цель" : "Редактировать цель").font(.largeTitle.weight(.semibold))
                     Text("Название цели").font(.subheadline)
                     TextField("Название цели", text: $title, prompt: Text("Например, пробежать 10 км"))
                         .padding(14).background(.white, in: .rect(cornerRadius: 15))
@@ -162,11 +171,11 @@ private struct GoalFormView: View {
                         .lineLimit(3...6).padding(14).background(.white, in: .rect(cornerRadius: 15))
                         .accessibilityLabel("Описание (необязательно)")
                     Button {
-                        onCreate(title, description)
+                        onSave(title, description)
                     } label: {
-                        primaryLabel("Создать цель")
+                        primaryLabel(goal == nil ? "Создать цель" : "Сохранить")
                     }
-                    .disabled(!canCreate).opacity(canCreate ? 1 : 0.45)
+                    .disabled(!canSave).opacity(canSave ? 1 : 0.45)
                 }
                 .padding(22)
             }
