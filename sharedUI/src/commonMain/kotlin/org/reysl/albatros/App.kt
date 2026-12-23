@@ -287,16 +287,21 @@ private fun AuditForm(journal: LifeJournal, save: (List<AreaRating>) -> Unit) {
     var index by rememberSaveable { mutableIntStateOf(0) }
     var scores by rememberSaveable { mutableStateOf(IntArray(rows.size)) }
     val row = rows[index]
+    val ratings = rows.mapIndexed { i, item -> AreaRating(item.area.id, scores[i]) }
+    val progress = journal.auditProgress(row.area.id, ratings)
     val last = index == rows.lastIndex
     Copy("Еженедельный аудит", 13, quiet, true)
     Copy("Время для себя", 28, ink, true)
-    Pill("Сфера ${index + 1} из ${rows.size}")
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Pill("Сфера ${index + 1} из ${rows.size}")
+        Spacer(Modifier.width(8.dp))
+        Copy("Средняя оценка: ${progress.averageLabel ?: "—"}", 14, teal, true)
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AreaIcon(row.area.id)
         Copy(row.area.title, 23, ink, true)
     }
     Copy("Насколько вы довольны этой сферой сейчас?", 16)
-    if (!journal.isExample) Copy("В прошлом аудите: ${row.score} из 10", 13, quiet)
     (0..1).forEach { group ->
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             (1..5).forEach { column ->
@@ -310,8 +315,14 @@ private fun AuditForm(journal: LifeJournal, save: (List<AreaRating>) -> Unit) {
         }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Copy("Совсем не устраивает", 11, quiet); Copy("Всё устраивает", 11, quiet) }
+    progress.previousScore?.let { previous ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pill("В прошлом аудите: $previous из 10", Color.White)
+            progress.changeLabel?.let { Pill("Изменение: $it") }
+        }
+    }
     ActionButton(if (last) "Завершить аудит" else "Далее", scores[index] != 0) {
-        if (last) save(rows.mapIndexed { i, r -> AreaRating(r.area.id, scores[i]) }) else index++
+        if (last) save(ratings) else index++
     }
     if (index > 0) TextButton({ index-- }) { Copy("Назад", 14, teal) }
 }

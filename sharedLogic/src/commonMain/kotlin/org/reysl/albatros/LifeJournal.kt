@@ -20,6 +20,8 @@ private val example = listOf(8, 4, 7, 8, 6, 4, 7, 8, 6, 7, 7, 5)
 
 data class AreaRating(val areaId: String, val score: Int)
 data class RatingPoint(val atMillis: Long, val score: Int)
+data class AuditProgress(val previousScore: Int?, val changeLabel: String?, val averageLabel: String?)
+
 data class AreaScore(val area: LifeArea, val score: Int, val previous: Int?) {
     val changeLabel: String get() = previous?.let { delta(score - it) }.orEmpty()
 }
@@ -29,6 +31,11 @@ private fun delta(value: Int) = when {
     value > 0 -> "+$value"
     value < 0 -> "−${-value}"
     else -> "0"
+}
+
+private fun averageLabel(scores: Collection<Int>): String {
+    val tenths = (scores.sum() * 10 + scores.size / 2) / scores.size
+    return "${tenths / 10},${tenths % 10}"
 }
 
 class LifeJournal private constructor(private val audits: List<Audit>) {
@@ -41,9 +48,18 @@ class LifeJournal private constructor(private val audits: List<Audit>) {
             audits.getOrNull(audits.size - 2)?.scores?.getValue(area.id))
     }
     val focus = rows.sortedBy { it.score }.take(2)
-    val balanceLabel: String = rows.sumOf { it.score }.let { total ->
-        val tenths = (total * 10 + rows.size / 2) / rows.size
-        "${tenths / 10},${tenths % 10}"
+    val balanceLabel = averageLabel(rows.map { it.score })
+
+    fun auditProgress(areaId: String, ratings: List<AreaRating>): AuditProgress {
+        val scores = ratings.associate { it.areaId to it.score }.filterValues { it in 1..10 }
+        val rated = lifeAreas.mapNotNull { scores[it.id] }
+        val previous = audits.lastOrNull()?.scores?.get(areaId)
+        val current = scores[areaId]
+        return AuditProgress(
+            previousScore = previous,
+            changeLabel = if (previous != null && current != null) delta(current - previous) else null,
+            averageLabel = if (rated.isEmpty()) null else averageLabel(rated),
+        )
     }
 
     fun history(areaId: String): List<RatingPoint> = audits.asReversed().mapNotNull { audit ->

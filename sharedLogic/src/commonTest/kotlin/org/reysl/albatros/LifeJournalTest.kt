@@ -8,6 +8,41 @@ import kotlin.test.assertTrue
 
 class LifeJournalTest {
     @Test
+    fun firstAuditAveragesOnlyRatedAreasAndIgnoresExampleScores() {
+        val journal = LifeJournal("")
+        val ratings = journal.rows.map { AreaRating(it.area.id, 0) }.toMutableList()
+        val firstArea = ratings.first().areaId
+        assertEquals(AuditProgress(null, null, null), journal.auditProgress(firstArea, ratings))
+
+        ratings[0] = ratings[0].copy(score = 8)
+        assertEquals(AuditProgress(null, null, "8,0"), journal.auditProgress(firstArea, ratings))
+        ratings[1] = ratings[1].copy(score = 5)
+        assertEquals("6,5", journal.auditProgress(firstArea, ratings).averageLabel)
+        ratings[0] = ratings[0].copy(score = 6)
+        assertEquals("5,5", journal.auditProgress(firstArea, ratings).averageLabel)
+        assertTrue(journal.history(firstArea).isEmpty())
+    }
+
+    @Test
+    fun auditComparesWithLastSavedScoreAndMatchesTheFinalWheelAverage() {
+        val journal = LifeJournal("")
+        val first = journal.record(1000, journal.rows.map { AreaRating(it.area.id, 3) })
+        val last = first.record(2000, first.rows.map { AreaRating(it.area.id, if (it.area.id == "health") 6 else 5) })
+        val restored = LifeJournal(last.encode())
+        val otherAreas = restored.rows.filter { it.area.id != "health" }.map { AreaRating(it.area.id, 7) }
+        fun progress(score: Int) = restored.auditProgress("health", otherAreas + AreaRating("health", score))
+
+        assertEquals(AuditProgress(6, null, "7,0"), progress(0))
+        assertEquals(AuditProgress(6, "+3", "7,2"), progress(9))
+        assertEquals(AuditProgress(6, "0", "6,9"), progress(6))
+        assertEquals(AuditProgress(6, "−2", "6,8"), progress(4))
+
+        val saved = restored.record(3000, otherAreas + AreaRating("health", 4))
+        assertEquals(saved.balanceLabel, progress(4).averageLabel)
+        assertEquals(saved.rows.first { it.area.id == "health" }.changeLabel, progress(4).changeLabel)
+    }
+
+    @Test
     fun exampleNeverBecomesAPreviousRating() {
         val empty = LifeJournal("")
         assertEquals(12, empty.rows.map { it.area.id }.distinct().size)
