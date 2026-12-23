@@ -1,24 +1,20 @@
 package org.reysl.albatros
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 
@@ -29,78 +25,95 @@ internal fun ActionsScreen(
     onFilterChange: (Boolean) -> Unit,
     onComplete: (GoalActionItem, Boolean) -> Unit,
     onOpenGoal: (String) -> Unit,
+    scroll: LazyListState,
     modifier: Modifier = Modifier,
 ) {
     val actions = remember(goals, showCompleted) { goals.actionsForActiveGoals(showCompleted) }
-    Column(modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
-        Copy("Действия", 30, ink, true)
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionFilter("Активные", !showCompleted, Modifier.weight(1f)) { onFilterChange(false) }
-            ActionFilter("Выполненные", showCompleted, Modifier.weight(1f)) { onFilterChange(true) }
-        }
+    Column(modifier) {
+        ActionFilters(showCompleted, onFilterChange)
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            state = scroll,
+            contentPadding = PaddingValues(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (actions.isEmpty()) {
                 item {
-                    Copy(
-                        if (showCompleted) "Пока нет выполненных действий." else "Пока нет активных действий.",
-                        16,
-                        quiet,
-                    )
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 64.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Glyph("actions", teal, Modifier.size(44.dp))
+                        Text(if (showCompleted) "Пока нет выполненных действий" else "Пока нет активных действий",
+                            style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                        Text(if (showCompleted) "Здесь появятся выполненные действия по активным целям."
+                            else "Добавьте действие в одну из целей на вкладке «Моя жизнь».",
+                            color = quiet, textAlign = TextAlign.Center)
+                    }
                 }
             }
             items(actions, key = { it.action.id }) { item ->
-                ActionListRow(item, { onComplete(item, it) }, { onOpenGoal(item.goalId) })
+                ActionRow(item.action, "${item.goalTitle} · ${item.area.title}",
+                    onComplete = { onComplete(item, it) }, onOpen = { onOpenGoal(item.goalId) }) {
+                    Glyph("next", quiet, Modifier.size(36.dp).padding(8.dp))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ActionFilter(title: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.clip(RoundedCornerShape(15.dp))
-            .background(if (selected) mint else Color.White)
-            .selectable(selected, role = Role.Tab, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Copy(title, 14, if (selected) teal else quiet, true)
+private fun ActionFilters(showCompleted: Boolean, onFilterChange: (Boolean) -> Unit) {
+    val labels = listOf("Активные", "Выполненные")
+    val measure = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val longest = labels.maxOf { measure.measure(it, style).size.width }
+        // Leave space for the selected segment's checkmark and horizontal padding.
+        if (longest + with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.roundToPx() } <= constraints.maxWidth / 2) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                labels.forEachIndexed { index, label ->
+                    SegmentedButton(
+                        selected = showCompleted == (index == 1),
+                        onClick = { onFilterChange(index == 1) },
+                        shape = SegmentedButtonDefaults.itemShape(index, labels.size),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(label) }
+                }
+            }
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                labels.forEachIndexed { index, label ->
+                    val selected = showCompleted == (index == 1)
+                    FilterChip(selected, { onFilterChange(index == 1) }, label = { Text(label) },
+                        leadingIcon = if (selected) ({ Glyph("check", LocalContentColor.current) }) else null)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun ActionListRow(item: GoalActionItem, onComplete: (Boolean) -> Unit, onOpenGoal: () -> Unit) {
-    val action = item.action
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = action.isCompleted,
-            onCheckedChange = onComplete,
-            modifier = Modifier.semantics { contentDescription = action.title },
-        )
-        Row(
-            Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Открыть цель", onClick = onOpenGoal)
-                .heightIn(min = 64.dp).padding(end = 14.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = action.title,
-                    color = if (action.isCompleted) quiet else ink,
-                    textDecoration = if (action.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
-                )
-                Copy("${item.goalTitle} · ${item.area.title}", 13, quiet)
+internal fun ActionRow(
+    action: GoalAction,
+    supportingText: String,
+    onComplete: (Boolean) -> Unit,
+    onOpen: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit,
+) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(action.isCompleted, onComplete, Modifier.semantics { contentDescription = action.title })
+            val open = if (onOpen == null) Modifier else Modifier.clickable(
+                role = Role.Button, onClickLabel = "Открыть цель", onClick = onOpen)
+            Row(Modifier.weight(1f).then(open).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(action.title, color = if (action.isCompleted) quiet else ink,
+                        textDecoration = if (action.isCompleted) TextDecoration.LineThrough else TextDecoration.None)
+                    if (supportingText.isNotEmpty()) {
+                        Text(supportingText, style = MaterialTheme.typography.bodyMedium, color = quiet)
+                    }
+                }
+                trailing()
             }
-            Glyph("next", quiet, Modifier.size(14.dp))
         }
     }
 }

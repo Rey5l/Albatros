@@ -2,41 +2,64 @@ package org.reysl.albatros
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 
-private val round = RoundedCornerShape(20.dp)
-
-@Composable
-internal fun Copy(text: String, size: Int = 14, color: Color = ink, bold: Boolean = false) {
-    Text(text, fontSize = size.sp, lineHeight = (size + 5).sp, color = color,
-        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal)
+private enum class Screen(val title: String? = null) {
+    LIFE, ACTIONS("Действия"), ALL("Все сферы и оценки"),
+    AREA("Сфера жизни"), GOAL("Цель"), AUDIT("Еженедельный аудит"),
 }
 
+private enum class Editor { NEW_GOAL, EDIT_GOAL, ACTION }
+
+private val lightColors = lightColorScheme(
+    primary = Color(0xFF005248), onPrimary = Color.White,
+    primaryContainer = Color(0xFFD8F1E9), onPrimaryContainer = Color(0xFF003B34),
+    secondary = Color(0xFF415F57), secondaryContainer = Color(0xFFD8F1E9), onSecondaryContainer = Color(0xFF003B34),
+    tertiary = Color(0xFFA24135), surface = Color(0xFFF9F8F4), onSurface = Color(0xFF202C28),
+    onSurfaceVariant = Color(0xFF50625B), surfaceContainerLow = Color.White,
+    surfaceContainer = Color(0xFFEDF2EF), surfaceContainerHigh = Color(0xFFE6EEEA),
+    outline = Color(0xFF6D7E77), outlineVariant = Color(0xFFBECBC5),
+)
+private val darkColors = darkColorScheme(
+    primary = Color(0xFF78D8C6), onPrimary = Color(0xFF00382F),
+    primaryContainer = Color(0xFF154C44), onPrimaryContainer = Color(0xFFADFAEA),
+    secondary = Color(0xFFB4CCC3), secondaryContainer = Color(0xFF154C44), onSecondaryContainer = Color(0xFFADFAEA),
+    tertiary = Color(0xFFFFB4A7), surface = Color(0xFF101513), onSurface = Color(0xFFE0EAE5),
+    onSurfaceVariant = Color(0xFFBACBC3), surfaceContainerLow = Color(0xFF1B2421),
+    surfaceContainer = Color(0xFF202D29), surfaceContainerHigh = Color(0xFF293731),
+    outline = Color(0xFF889C94), outlineVariant = Color(0xFF42554D),
+)
+
 @Composable
-private fun Pill(text: String, tint: Color = mint) {
-    Box(Modifier.background(tint, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        Copy(text, 11, quiet)
+internal fun ActionButton(title: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
     }
 }
 
 @Composable
-internal fun ActionButton(title: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled,
-        shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = teal)) {
-        Text(title, fontWeight = FontWeight.SemiBold)
+internal fun SectionTitle(title: String) {
+    Text(title, style = MaterialTheme.typography.titleLarge)
+}
+
+@Composable
+internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.large) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
 }
 
@@ -51,192 +74,151 @@ fun App(
     date: (Long) -> String,
 ) {
     val journal = remember(stored) { LifeJournal(stored) }
-    var tab by rememberSaveable { mutableStateOf("life") }
-    var showCompletedActions by rememberSaveable { mutableStateOf(false) }
-    var panel by rememberSaveable { mutableStateOf("") }
-    var selected by rememberSaveable { mutableStateOf("") }
-    var selectedGoal by rememberSaveable { mutableStateOf("") }
-    var editingActionId by rememberSaveable { mutableStateOf<String?>(null) }
-    var fromList by rememberSaveable { mutableStateOf(false) }
-    val scroll = rememberScrollState()
-    fun openArea(row: AreaScore, list: Boolean) {
-        selected = row.area.id
-        fromList = list
-        panel = "area"
+    var path by rememberSaveable { mutableStateOf(listOf(Screen.LIFE)) }
+    val screen = path.last()
+    var showCompleted by rememberSaveable { mutableStateOf(false) }
+    var areaId by rememberSaveable { mutableStateOf("") }
+    var goalId by rememberSaveable { mutableStateOf("") }
+    var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
+    var actionId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedGoal = goals.goal(goalId)
+    val selectedArea = journal.rows.firstOrNull { it.area.id == areaId }
+    val lifeScroll = rememberScrollState()
+    val allScroll = rememberScrollState()
+    val areaScroll = key(areaId) { rememberScrollState() }
+    val goalScroll = key(goalId) { rememberScrollState() }
+    val actionsScroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    fun back() {
+        if (path.size > 1) path = path.dropLast(1)
     }
-    MaterialTheme(colorScheme = lightColorScheme(primary = teal, surface = Color.White,
-        onSurface = ink, background = paper, onBackground = ink)) {
-        Column(Modifier.fillMaxSize().background(paper).safeDrawingPadding()) {
-            if (tab == "life") {
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 22.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Spacer(Modifier.height(6.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Copy("ТВОЯ ТОЧКА ОПОРЫ", 10, quiet, true)
-                        Copy("Жизнь в балансе", 30, ink, true)
-                    }
-                    Column(Modifier.fillMaxWidth().background(Color.White, round).padding(14.dp)) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Pill("${journal.rows.size} сфер", paper)
-                            Copy(if (journal.isExample) "Пример оценок" else date(journal.lastAuditMillis), 12, quiet)
+    fun openArea(row: AreaScore) {
+        areaId = row.area.id
+        path = path + Screen.AREA
+    }
+    fun openGoal(id: String) {
+        goalId = id
+        path = path + Screen.GOAL
+    }
+
+    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = path.size > 1 && editor == null, onBackCompleted = ::back)
+
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColors else lightColors) {
+        Scaffold(
+            containerColor = paper, contentColor = ink,
+            topBar = {
+                if (screen.title != null) TopAppBar(
+                    title = { Text(screen.title, style = if (path.size == 1) MaterialTheme.typography.headlineMedium
+                        else MaterialTheme.typography.titleLarge) },
+                    navigationIcon = {
+                        if (path.size > 1) {
+                            val audit = screen == Screen.AUDIT
+                            IconButton(onClick = ::back, modifier = Modifier.semantics {
+                                contentDescription = if (audit) "Закрыть" else "Назад"
+                            }) { Glyph(if (audit) "close" else "back", ink, Modifier.size(24.dp)) }
                         }
-                        LifeWheel(journal)
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Legend(if (journal.isExample) "Пример баланса" else "Текущий баланс", teal)
-                            if (journal.rows.first().previous != null) Legend("Прошлый аудит", coral)
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        HorizontalDivider(color = mint)
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                            .clickable(role = Role.Button) { panel = "audit" }.heightIn(min = 44.dp),
-                            Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Copy("Пройти аудит", 14, teal, true)
-                            Glyph("next", teal, Modifier.size(16.dp))
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Copy("Фокусные сферы", 21, ink, true)
-                        Pill("${journal.focus.size} из ${journal.rows.size}")
-                    }
-                    journal.focus.forEach { row -> AreaRow(row) { openArea(row, false) } }
-                    OutlinedButton({ panel = "all" }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(15.dp), border = BorderStroke(1.dp, Color(0xFFBCD2CA))) {
-                        Copy("Все сферы и оценки", 14, teal, true)
-                    }
-                    Spacer(Modifier.height(2.dp))
-                }
-            } else {
-                ActionsScreen(
-                    goals = goals,
-                    showCompleted = showCompletedActions,
-                    onFilterChange = { showCompletedActions = it },
-                    onComplete = { item, completed ->
-                        onUpdateGoals { it.setActionCompleted(item.goalId, item.action.id, completed) }
                     },
-                    onOpenGoal = { goalId ->
-                        selectedGoal = goalId
-                        panel = "goal"
+                    actions = {
+                        if (screen == Screen.GOAL && selectedGoal != null) {
+                            GoalMenu(selectedGoal, onEdit = { editor = Editor.EDIT_GOAL }, onDelete = {
+                                onUpdateGoals { it.removeGoal(goalId) }
+                                back()
+                            })
+                        }
                     },
-                    modifier = Modifier.weight(1f),
                 )
-            }
-            HorizontalDivider(color = Color(0xFFE6E8E1))
-            Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 6.dp)) {
-                listOf("life" to "Моя жизнь", "actions" to "Действия").forEach { (id, name) ->
-                    val active = tab == id
-                    Column(Modifier.weight(1f).selectable(active, role = Role.Tab) { tab = id }.padding(3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.background(if (active) mint else Color.Transparent, RoundedCornerShape(50))
-                            .padding(horizontal = 16.dp, vertical = 3.dp)) { Glyph(id, if (active) teal else quiet) }
-                        Copy(name, 11, if (active) teal else quiet, active)
+            },
+            bottomBar = {
+                if (path.size == 1) {
+                    NavigationBar {
+                        for (tab in listOf(Screen.LIFE, Screen.ACTIONS)) {
+                            val life = tab == Screen.LIFE
+                            NavigationBarItem(
+                                selected = tab == screen, onClick = { path = listOf(tab) },
+                                icon = { Glyph(if (life) "life" else "actions", LocalContentColor.current, Modifier.size(24.dp)) },
+                                label = { Text(if (life) "Моя жизнь" else "Действия") },
+                                colors = NavigationBarItemDefaults.colors(selectedTextColor = teal),
+                            )
+                        }
+                    }
+                }
+            },
+        ) { insets ->
+            Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets), contentAlignment = Alignment.TopCenter) {
+                val body = Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 16.dp)
+                if (screen == Screen.ACTIONS) {
+                    ActionsScreen(goals, showCompleted, { showCompleted = it }, { item, completed ->
+                        onUpdateGoals { it.setActionCompleted(item.goalId, item.action.id, completed) }
+                    }, ::openGoal, actionsScroll, body)
+                } else {
+                    val scroll = when (screen) {
+                        Screen.LIFE -> lifeScroll
+                        Screen.ALL -> allScroll
+                        Screen.AREA -> areaScroll
+                        Screen.GOAL -> goalScroll
+                        else -> rememberScrollState()
+                    }
+                    Column(body.verticalScroll(scroll).padding(top = 8.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        when (screen) {
+                            Screen.LIFE -> LifeOverview(journal, date, ::openArea,
+                                onAll = { path = path + Screen.ALL }, onAudit = { path = path + Screen.AUDIT })
+                            Screen.ALL -> {
+                                Text(if (journal.isExample) "Пример оценок · шкала от 1 до 10"
+                                    else "Последний аудит · ${date(journal.lastAuditMillis)}", color = quiet)
+                                AreaList(journal.rows, ::openArea)
+                            }
+                            Screen.AREA -> selectedArea?.let { row ->
+                                AreaDetails(row, journal.history(row.area.id).sortedBy { it.atMillis },
+                                    goals.goalsIn(row.area.id), date, onCreateGoal = { editor = Editor.NEW_GOAL },
+                                    onOpenGoal = { openGoal(it.id) }, onAudit = { path = path + Screen.AUDIT })
+                            }
+                            Screen.GOAL -> selectedGoal?.let { goal ->
+                                GoalDetails(goal, journal.rows.first { it.area.id == goal.areaId }.area,
+                                    onAddAction = {
+                                        actionId = null
+                                        editor = Editor.ACTION
+                                    },
+                                    onEditAction = {
+                                        actionId = it.id
+                                        editor = Editor.ACTION
+                                    },
+                                    onComplete = { action, done -> onUpdateGoals { it.setActionCompleted(goal.id, action.id, done) } },
+                                    onDeleteAction = { action -> onUpdateGoals { it.removeAction(goal.id, action.id) } },
+                                    onAchieved = { done -> onUpdateGoals { it.setGoalAchieved(goal.id, done) } })
+                            }
+                            Screen.AUDIT -> AuditForm(journal, scroll) { ratings ->
+                                onSave(journal.record(now(), ratings).encode())
+                                path = listOf(Screen.LIFE)
+                            }
+                            Screen.ACTIONS -> Unit
+                        }
                     }
                 }
             }
         }
-        if (panel.isNotEmpty()) {
-            ModalBottomSheet(onDismissRequest = { panel = "" }, sheetState = rememberBottomSheetState(
+
+        editor?.let { mode ->
+            ModalBottomSheet(onDismissRequest = { editor = null }, sheetState = rememberBottomSheetState(
                 initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
                 containerColor = paper) {
-                val sheetScroll = key(panel, selected, selectedGoal) { rememberScrollState() }
-                Column(Modifier.fillMaxWidth().verticalScroll(sheetScroll).padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    when (panel) {
-                        "all" -> {
-                            Copy("Все сферы и оценки", 25, ink, true)
-                            Copy(if (journal.isExample) "Пример оценок · шкала от 1 до 10" else "Последний аудит · ${date(journal.lastAuditMillis)}", 13, quiet)
-                            journal.rows.forEach { row -> AreaRow(row) { openArea(row, true) } }
-                        }
-                        "area" -> {
-                            val row = journal.rows.first { it.area.id == selected }
-                            TextButton({ panel = if (fromList) "all" else "" }) {
-                                Copy(if (fromList) "‹  Все сферы" else "‹  Моя жизнь", 14, teal)
-                            }
-                            AreaDetails(
-                                row = row,
-                                history = journal.history(row.area.id).sortedBy { it.atMillis },
-                                goals = goals.goalsIn(row.area.id),
-                                date = date,
-                                onCreateGoal = { panel = "newGoal" },
-                                onOpenGoal = {
-                                    selectedGoal = it.id
-                                    panel = "goal"
-                                },
-                                onAudit = { panel = "audit" },
-                            )
-                        }
-                        "newGoal" -> {
-                            val area = journal.rows.first { it.area.id == selected }.area
-                            GoalBackButton { panel = "area" }
-                            GoalForm(area) { title, description ->
-                                if (panel == "newGoal") {
-                                    onUpdateGoals { it.add(area, title, description) }
-                                    panel = "area"
+                val goal = if (mode == Editor.NEW_GOAL) null else selectedGoal
+                val action = goal?.actions?.firstOrNull { it.id == actionId }
+                val editingAction = mode == Editor.ACTION
+                val area = if (goal != null) journal.rows.first { it.area.id == goal.areaId } else selectedArea
+                if (area != null && (mode == Editor.NEW_GOAL || goal != null)) {
+                    ItemEditor(area.area, goal, if (editingAction) action else null, editingAction,
+                        onCancel = { editor = null }) { title, description ->
+                        if (editor == mode) {
+                            onUpdateGoals {
+                                when (mode) {
+                                    Editor.NEW_GOAL -> it.add(area.area, title, description)
+                                    Editor.EDIT_GOAL -> it.editGoal(goalId, title, description)
+                                    Editor.ACTION -> if (action == null) it.addAction(goalId, title, description)
+                                        else it.editAction(goalId, action.id, title, description)
                                 }
                             }
-                        }
-                        "goal" -> {
-                            val fromActions = tab == "actions"
-                            val previousPanel = if (fromActions) "" else "area"
-                            goals.goal(selectedGoal)?.let { goal ->
-                                val area = journal.rows.first { it.area.id == goal.areaId }.area
-                                GoalDetails(
-                                    goal = goal,
-                                    area = area,
-                                    backTitle = if (fromActions) "К действиям" else "К сфере",
-                                    onBack = { panel = previousPanel },
-                                    onEditGoal = { panel = "editGoal" },
-                                    onDeleteGoal = {
-                                        onUpdateGoals { it.removeGoal(goal.id) }
-                                        panel = previousPanel
-                                    },
-                                    onAddAction = {
-                                        editingActionId = null
-                                        panel = "action"
-                                    },
-                                    onEditAction = { action ->
-                                        editingActionId = action.id
-                                        panel = "action"
-                                    },
-                                    onComplete = { action, completed ->
-                                        onUpdateGoals { it.setActionCompleted(goal.id, action.id, completed) }
-                                    },
-                                    onDeleteAction = { action ->
-                                        onUpdateGoals { it.removeAction(goal.id, action.id) }
-                                    },
-                                    onAchieved = { achieved ->
-                                        onUpdateGoals { it.setGoalAchieved(goal.id, achieved) }
-                                    },
-                                )
-                            }
-                        }
-                        "editGoal" -> goals.goal(selectedGoal)?.let { goal ->
-                            val area = journal.rows.first { it.area.id == goal.areaId }.area
-                            GoalBackButton("К цели") { panel = "goal" }
-                            GoalForm(area, goal) { title, description ->
-                                if (panel == "editGoal") {
-                                    onUpdateGoals { it.editGoal(goal.id, title, description) }
-                                    panel = "goal"
-                                }
-                            }
-                        }
-                        "action" -> goals.goal(selectedGoal)?.let { goal ->
-                            val action = goal.actions.firstOrNull { it.id == editingActionId }
-                            TextButton({ panel = "goal" }) { Copy("‹  К цели", 14, teal) }
-                            if (editingActionId == null || action != null) {
-                                ActionForm(goal, action) { title, description ->
-                                    if (panel == "action") {
-                                        onUpdateGoals {
-                                            if (action == null) it.addAction(goal.id, title, description)
-                                            else it.editAction(goal.id, action.id, title, description)
-                                        }
-                                        panel = "goal"
-                                    }
-                                }
-                            }
-                        }
-                        "audit" -> AuditForm(journal) { values ->
-                            onSave(journal.record(now(), values).encode())
-                            panel = ""
+                            editor = null
                         }
                     }
                 }
@@ -246,83 +228,71 @@ fun App(
 }
 
 @Composable
-private fun Legend(label: String, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.size(10.dp, 3.dp).background(color, RoundedCornerShape(2.dp)))
-        Copy(label, 11, quiet)
+private fun LifeOverview(journal: LifeJournal, date: (Long) -> String, onArea: (AreaScore) -> Unit,
+                         onAll: () -> Unit, onAudit: () -> Unit) {
+    Panel {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text("${journal.rows.size} сфер", style = MaterialTheme.typography.labelLarge, color = quiet)
+            Text(if (journal.isExample) "Пример оценок" else date(journal.lastAuditMillis),
+                style = MaterialTheme.typography.bodyMedium, color = quiet)
+        }
+        LifeWheel(journal)
+        if (journal.rows.first().previous != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Legend("Текущий баланс", teal)
+                Legend("Прошлый аудит", coral, dashed = true)
+            }
+        }
+        ActionButton("Пройти аудит", onClick = onAudit)
+    }
+    SectionTitle("Фокусные сферы")
+    AreaList(journal.focus, onArea)
+    OutlinedButton(onAll, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Все сферы и оценки") }
+}
+
+@Composable
+private fun Legend(label: String, color: Color, dashed: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Canvas(Modifier.size(20.dp, 3.dp)) {
+            drawLine(color, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = 2.dp.toPx(),
+                pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())) else null)
+        }
+        Text(label, style = MaterialTheme.typography.bodySmall, color = quiet)
     }
 }
 
 @Composable
 internal fun AreaIcon(id: String) {
-    val olive = id == "money"
-    Box(Modifier.size(43.dp).background(if (olive) Color(0xFFEDF1DF) else mint, RoundedCornerShape(14.dp)),
-        contentAlignment = Alignment.Center) {
-        Glyph(id, if (olive) Color(0xFF657D40) else teal, Modifier.size(21.dp))
+    Surface(shape = MaterialTheme.shapes.medium, color = mint) {
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Glyph(id, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.size(22.dp))
+        }
     }
 }
 
 @Composable
-private fun AreaRow(row: AreaScore, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(round).background(Color.White).clickable(role = Role.Button, onClick = onClick)
-        .padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AreaIcon(row.area.id)
-        Column(Modifier.weight(1f)) {
-            Copy(row.area.title, 16, ink, true)
-            Copy(row.area.prompt, 12, quiet)
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Copy("${row.score} / 10", 14, teal, true)
-            row.previous?.let { previous ->
-                Copy("Δ ${row.changeLabel}", 12, if (row.score < previous) coral else quiet)
-            }
-        }
-        Glyph("next", quiet, Modifier.size(12.dp))
-    }
-}
-
-@Composable
-private fun AuditForm(journal: LifeJournal, save: (List<AreaRating>) -> Unit) {
-    val rows = journal.rows
-    var index by rememberSaveable { mutableIntStateOf(0) }
-    var scores by rememberSaveable { mutableStateOf(IntArray(rows.size)) }
-    val row = rows[index]
-    val ratings = rows.mapIndexed { i, item -> AreaRating(item.area.id, scores[i]) }
-    val progress = journal.auditProgress(row.area.id, ratings)
-    val last = index == rows.lastIndex
-    Copy("Еженедельный аудит", 13, quiet, true)
-    Copy("Время для себя", 28, ink, true)
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Pill("Сфера ${index + 1} из ${rows.size}")
-        Spacer(Modifier.width(8.dp))
-        Copy("Средняя оценка: ${progress.averageLabel ?: "—"}", 14, teal, true)
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AreaIcon(row.area.id)
-        Copy(row.area.title, 23, ink, true)
-    }
-    Copy("Насколько вы довольны этой сферой сейчас?", 16)
-    (0..1).forEach { group ->
-        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            (1..5).forEach { column ->
-                val value = group * 5 + column
-                val active = scores[index] == value
-                Box(Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(13.dp))
-                    .background(if (active) teal else Color.White)
-                    .selectable(active, role = Role.RadioButton) { scores = scores.copyOf().also { it[index] = value } },
-                    contentAlignment = Alignment.Center) { Copy(value.toString(), 16, if (active) Color.White else ink, true) }
+internal fun AreaList(rows: List<AreaScore>, onClick: (AreaScore) -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column {
+            rows.forEachIndexed { index, row ->
+                if (index > 0) HorizontalDivider(Modifier.padding(start = 72.dp))
+                ListItem(
+                    onClick = { onClick(row) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = { AreaIcon(row.area.id) },
+                    supportingContent = { Text(row.area.prompt) },
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("${row.score} / 10", color = teal, style = MaterialTheme.typography.titleSmall)
+                                if (row.previous != null) Text(row.changeLabel, color = quiet,
+                                    modifier = Modifier.semantics { contentDescription = "Изменение: ${row.changeLabel}" })
+                            }
+                            Glyph("next", quiet, Modifier.size(18.dp))
+                        }
+                    },
+                ) { Text(row.area.title, style = MaterialTheme.typography.titleMedium) }
             }
         }
     }
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Copy("Совсем не устраивает", 11, quiet); Copy("Всё устраивает", 11, quiet) }
-    progress.previousScore?.let { previous ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pill("В прошлом аудите: $previous из 10", Color.White)
-            progress.changeLabel?.let { Pill("Изменение: $it") }
-        }
-    }
-    ActionButton(if (last) "Завершить аудит" else "Далее", scores[index] != 0) {
-        if (last) save(ratings) else index++
-    }
-    if (index > 0) TextButton({ index-- }) { Copy("Назад", 14, teal) }
 }

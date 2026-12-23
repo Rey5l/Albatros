@@ -39,7 +39,6 @@ struct GoalDetailView: View {
     let goalID: String
     let area: LifeArea
     @Binding var storedGoals: String
-    @Environment(\.dismiss) private var dismiss
     @State private var editor: ActionEditor?
     @State private var showingGoalEditor = false
     @State private var pendingDeletion: GoalDeletion?
@@ -47,53 +46,55 @@ struct GoalDetailView: View {
 
     var body: some View {
         let goal = GoalStore(stored: storedGoals).goal(id: goalID)
-        ScrollView {
+        List {
             if let goal {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text(area.title).font(.caption.weight(.semibold)).foregroundStyle(LifeStyle.teal)
-                            .padding(.horizontal, 12).padding(.vertical, 5).background(LifeStyle.mint, in: .capsule)
-                        Spacer()
-                        Text(goal.isAchieved ? "Цель достигнута" : "В процессе")
-                            .font(.caption).foregroundStyle(LifeStyle.quiet)
-                    }
-                    Text(goal.title).font(.largeTitle.weight(.semibold))
-                    if !goal.descriptionText.isEmpty {
-                        Text(goal.descriptionText).foregroundStyle(LifeStyle.quiet)
-                    }
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(goal.isAchieved ? "Цель достигнута" : "В процессе",
+                              systemImage: goal.isAchieved ? "checkmark.seal.fill" : "target")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(LifeStyle.teal)
+                        Text(goal.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        if !goal.descriptionText.isEmpty {
+                            Text(goal.descriptionText).foregroundStyle(.secondary)
+                        }
+                    }.padding(.vertical, 4)
                     progressCard(goal.progress)
-
-                    Text("Действия к цели").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                } header: {
+                    Text(area.title)
+                }
+                Section("Действия к цели") {
                     if goal.actions.isEmpty {
-                        Text("Действий пока нет.").font(.subheadline).foregroundStyle(LifeStyle.quiet)
+                        Text("Действий пока нет.").foregroundStyle(.secondary)
                     }
                     ForEach(goal.actions, id: \.id) { action in
                         actionRow(action)
                     }
-                    Button { editor = .new } label: { primaryLabel("Добавить действие") }
-                    Button(goal.isAchieved ? "Вернуть цель в работу" : "Отметить цель достигнутой") {
+                    Button("Добавить действие", systemImage: "plus") { editor = .new }
+                }
+                Section {
+                    Button(goal.isAchieved ? "Вернуть цель в работу" : "Отметить цель достигнутой",
+                           systemImage: goal.isAchieved ? "arrow.uturn.backward" : "checkmark.seal") {
                         update { $0.setGoalAchieved(goalId: goalID, achieved: !goal.isAchieved) }
                     }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(LifeStyle.teal)
-                    .frame(minHeight: 44)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(22)
-                .sheet(item: $editor) { route in
-                    ActionFormView(goal: goal, action: route.action) { title, description in
-                        guard editor?.id == route.id else { return }
-                        update { store in
-                            if let action = route.action {
-                                return store.editAction(goalId: goalID, actionId: action.id, title: title, description: description)
-                            }
-                            return store.addAction(goalId: goalID, title: title, description: description)
-                        }
-                        editor = nil
-                    }
-                    .presentationDragIndicator(.visible)
                 }
             }
         }
-        .background(LifeStyle.paper).navigationTitle("Цель").navigationBarTitleDisplayMode(.inline)
+        .lifeList().navigationTitle("Цель").navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editor) { route in
+            if let goal {
+                ItemEditor(kind: .action(goal), editing: route.action != nil,
+                           title: route.action?.title ?? "", description: route.action?.descriptionText ?? "") { title, description in
+                    guard editor?.id == route.id else { return }
+                    update { store in
+                        if let action = route.action {
+                            return store.editAction(goalId: goalID, actionId: action.id, title: title, description: description)
+                        }
+                        return store.addAction(goalId: goalID, title: title, description: description)
+                    }
+                    editor = nil
+                }
+            }
+        }
         .toolbar {
             if let goal {
                 ToolbarItem(placement: .primaryAction) {
@@ -112,12 +113,11 @@ struct GoalDetailView: View {
         }
         .sheet(isPresented: $showingGoalEditor) {
             if let goal {
-                GoalFormView(area: area, goal: goal) { title, description in
+                ItemEditor(kind: .goal(area), editing: true, title: goal.title, description: goal.descriptionText) { title, description in
                     guard showingGoalEditor else { return }
                     update { $0.editGoal(goalId: goalID, title: title, description: description) }
                     showingGoalEditor = false
                 }
-                .presentationDragIndicator(.visible)
             }
         }
         .alert(pendingDeletion?.title ?? "", isPresented: $showingDelete, presenting: pendingDeletion) { deletion in
@@ -125,7 +125,6 @@ struct GoalDetailView: View {
                 pendingDeletion = nil
                 switch deletion {
                 case .goal:
-                    dismiss()
                     update { $0.removeGoal(goalId: goalID) }
                 case .action(let action):
                     update { $0.removeAction(goalId: goalID, actionId: action.id) }
@@ -138,111 +137,45 @@ struct GoalDetailView: View {
     }
 
     private func progressCard(_ progress: GoalProgress) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Прогресс цели").font(.subheadline).foregroundStyle(LifeStyle.quiet)
-            Text("\(progress.percent)%").font(.largeTitle.weight(.semibold))
-            ProgressView(value: progress.fraction).tint(LifeStyle.teal).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 10) {
+            LabeledContent("Прогресс цели") {
+                Text("\(progress.percent)%").font(.title2.bold()).monospacedDigit().foregroundStyle(LifeStyle.teal)
+            }
+            ProgressView(value: progress.fraction).accessibilityHidden(true)
             Text("Выполнено \(progress.completed) из \(progress.total)")
-                .font(.caption).foregroundStyle(LifeStyle.quiet)
-        }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white, in: .rect(cornerRadius: 20))
+                .font(.subheadline).foregroundStyle(.secondary)
+        }.padding(.vertical, 6)
     }
 
     private func actionRow(_ action: GoalAction) -> some View {
-        HStack(spacing: 0) {
-            Button {
+        HStack(spacing: 8) {
+            CompletionButton(action: action) {
                 update { $0.setActionCompleted(goalId: goalID, actionId: action.id, completed: !action.isCompleted) }
-            } label: {
-                Image(systemName: action.isCompleted ? "checkmark.square.fill" : "square")
-                    .font(.title3).foregroundStyle(LifeStyle.teal)
-                    .frame(width: 48, height: 44).contentShape(Rectangle())
             }
-            .accessibilityLabel(action.title)
-            .accessibilityValue(action.isCompleted ? "Выполнено" : "Ожидает выполнения")
-
             VStack(alignment: .leading, spacing: 4) {
                 Text(action.title).strikethrough(action.isCompleted)
-                    .foregroundStyle(action.isCompleted ? LifeStyle.quiet : LifeStyle.ink)
+                    .foregroundStyle(action.isCompleted ? .secondary : .primary)
                     .accessibilityHidden(true)
                 if !action.descriptionText.isEmpty {
-                    Text(action.descriptionText).font(.caption).foregroundStyle(LifeStyle.quiet)
+                    Text(action.descriptionText).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
-            .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-
+            .frame(maxWidth: .infinity, alignment: .leading)
             Menu {
-                Button("Редактировать") { editor = .edit(action) }
-                Button("Удалить", role: .destructive) {
+                Button("Редактировать", systemImage: "pencil") { editor = .edit(action) }
+                Button("Удалить", systemImage: "trash", role: .destructive) {
                     pendingDeletion = .action(action)
                     showingDelete = true
                 }
             } label: {
-                Image(systemName: "ellipsis").foregroundStyle(LifeStyle.quiet)
-                    .frame(width: 48, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
+            .buttonStyle(.borderless)
             .accessibilityLabel("Параметры действия «\(action.title)»")
         }
-        .padding(.vertical, 4)
-        .background(.white, in: .rect(cornerRadius: 20))
     }
 
     private func update(_ change: (GoalStore) -> GoalStore) {
         storedGoals = change(GoalStore(stored: storedGoals)).encode()
-    }
-}
-
-private struct ActionFormView: View {
-    let goal: Goal
-    let action: GoalAction?
-    let onSave: (String, String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var title: String
-    @State private var description: String
-
-    init(goal: Goal, action: GoalAction?, onSave: @escaping (String, String) -> Void) {
-        self.goal = goal
-        self.action = action
-        self.onSave = onSave
-        _title = State(initialValue: action?.title ?? "")
-        _description = State(initialValue: action?.descriptionText ?? "")
-    }
-
-    var body: some View {
-        let canSave = GoalStoreKt.isValidActionTitle(title: title)
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(action == nil ? "Новое действие" : "Редактировать действие")
-                        .font(.largeTitle.weight(.semibold))
-                    Text("Название действия").font(.subheadline)
-                    TextField("Название действия", text: $title, prompt: Text("Например, лёгкая пробежка"))
-                        .padding(14).background(.white, in: .rect(cornerRadius: 15))
-                        .accessibilityLabel("Название действия")
-                    Text("Цель").font(.subheadline)
-                    Text(goal.title).font(.headline)
-                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.white, in: .rect(cornerRadius: 15))
-                    Text("Описание (необязательно)").font(.subheadline)
-                    TextField("Описание (необязательно)", text: $description, axis: .vertical)
-                        .lineLimit(3...6).padding(14).background(.white, in: .rect(cornerRadius: 15))
-                        .accessibilityLabel("Описание (необязательно)")
-                    Button {
-                        onSave(title, description)
-                    } label: {
-                        primaryLabel(action == nil ? "Добавить действие" : "Сохранить")
-                    }
-                    .disabled(!canSave).opacity(canSave ? 1 : 0.45)
-                }
-                .padding(22)
-            }
-            .background(LifeStyle.paper)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена") { dismiss() }.foregroundStyle(LifeStyle.teal)
-                }
-            }
-        }
-        .foregroundStyle(LifeStyle.ink).tint(LifeStyle.teal)
     }
 }
