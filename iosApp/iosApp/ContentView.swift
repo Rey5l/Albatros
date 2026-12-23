@@ -212,13 +212,19 @@ private struct AuditView: View {
     var body: some View {
         let rows = journal.rows
         let row = rows[index]
+        let ratings = zip(rows, scores).map { AreaRating(areaId: $0.area.id, score: $1) }
+        let progress = journal.auditProgress(areaId: row.area.id, ratings: ratings)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Время для себя").font(.largeTitle.weight(.semibold))
-                chip("Сфера \(index + 1) из \(rows.count)")
+                HStack {
+                    chip("Сфера \(index + 1) из \(rows.count)")
+                    Spacer(minLength: 8)
+                    Text("Средняя оценка: \(progress.averageLabel ?? "—")")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(LifeStyle.teal)
+                }
                 HStack { areaIcon(row.area.id); Text(row.area.title).font(.title2.bold()) }
                 Text("Насколько вы довольны этой сферой сейчас?").font(.headline)
-                if !journal.isExample { Text("В прошлом аудите: \(row.score) из 10").foregroundStyle(LifeStyle.quiet).font(.subheadline) }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 5), spacing: 8) {
                     ForEach(1...10, id: \.self) { value in
                         let active = scores[index] == Int32(value)
@@ -230,9 +236,15 @@ private struct AuditView: View {
                     }
                 }
                 HStack { Text("Совсем не устраивает"); Spacer(); Text("Всё устраивает") }.font(.caption2).foregroundStyle(LifeStyle.quiet)
+                if let previous = progress.previousScore {
+                    HStack(spacing: 10) {
+                        chip("В прошлом аудите: \(previous.int32Value) из 10", background: .white)
+                        if let change = progress.changeLabel { chip("Изменение: \(change)") }
+                    }
+                }
                 Button {
                     if index < rows.count - 1 { index += 1 }
-                    else { save(rows.enumerated().map { AreaRating(areaId: $0.element.area.id, score: scores[$0.offset]) }) }
+                    else { save(ratings) }
                 } label: { primaryLabel(index == rows.count - 1 ? "Завершить аудит" : "Далее") }
                 .disabled(scores[index] == 0).opacity(scores[index] == 0 ? 0.45 : 1)
                 if index > 0 { Button("Назад") { index -= 1 }.foregroundStyle(LifeStyle.teal) }
