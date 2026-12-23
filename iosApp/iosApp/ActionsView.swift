@@ -3,87 +3,75 @@ import SwiftUI
 
 struct ActionsView: View {
     @Binding var storedGoals: String
-    @Binding var showCompleted: Bool
-    let onOpenGoal: (String) -> Void
+    @State private var showCompleted = false
 
     var body: some View {
         let actions = GoalStore(stored: storedGoals).actionsForActiveGoals(completed: showCompleted)
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Действия").font(.system(size: 30, weight: .semibold)).accessibilityAddTraits(.isHeader)
-            HStack(spacing: 8) {
-                filter("Активные", completed: false)
-                filter("Выполненные", completed: true)
+        List {
+            Picker("Показать действия", selection: $showCompleted) {
+                Text("Активные").tag(false)
+                Text("Выполненные").tag(true)
             }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    if actions.isEmpty {
-                        Text(showCompleted ? "Пока нет выполненных действий." : "Пока нет активных действий.")
-                            .foregroundStyle(LifeStyle.quiet)
+            .pickerStyle(.segmented)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+
+            Section {
+                if actions.isEmpty {
+                    ContentUnavailableView {
+                        Label {
+                            Text(showCompleted ? "Нет выполненных действий" : "Нет активных действий")
+                                .font(.headline).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: showCompleted ? "checkmark.circle" : "checklist")
+                                .foregroundStyle(LifeStyle.teal)
+                        }
+                    } description: {
+                        Text(showCompleted
+                            ? "Здесь появятся выполненные действия по активным целям."
+                            : "Добавьте действие в одну из целей на вкладке «Моя жизнь».")
+                            .font(.subheadline)
                     }
-                    ForEach(actions, id: \.action.id) { item in
-                        actionRow(item)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                }
+                ForEach(actions, id: \.action.id) { item in
+                    HStack(spacing: 8) {
+                        CompletionButton(action: item.action) {
+                            storedGoals = GoalStore(stored: storedGoals)
+                                .setActionCompleted(goalId: item.goalId, actionId: item.action.id, completed: !item.action.isCompleted)
+                                .encode()
+                        }
+                        NavigationLink(value: item.goalId) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.action.title).strikethrough(item.action.isCompleted)
+                                    .foregroundStyle(item.action.isCompleted ? .secondary : .primary)
+                                Text("\(item.goalTitle) · \(item.area.title)")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .accessibilityHint("Открывает цель")
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 14)
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 6)
+        .lifeList().navigationTitle("Действия")
     }
+}
 
-    private func filter(_ title: String, completed: Bool) -> some View {
-        let selected = completed == showCompleted
-        return Button {
-            showCompleted = completed
-        } label: {
-            Text(title).font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 8).padding(.vertical, 6)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(selected ? LifeStyle.teal : LifeStyle.quiet)
-                .background(selected ? LifeStyle.mint : .white, in: .rect(cornerRadius: 15))
-                .contentShape(.rect(cornerRadius: 15))
+struct CompletionButton: View {
+    let action: GoalAction
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: action.isCompleted ? "checkmark.circle.fill" : "circle")
+                .font(.title2).foregroundStyle(LifeStyle.teal)
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func actionRow(_ item: GoalActionItem) -> some View {
-        let action = item.action
-        return HStack(spacing: 0) {
-            Button {
-                storedGoals = GoalStore(stored: storedGoals)
-                    .setActionCompleted(goalId: item.goalId, actionId: action.id, completed: !action.isCompleted)
-                    .encode()
-            } label: {
-                Image(systemName: action.isCompleted ? "checkmark.square.fill" : "square")
-                    .font(.title3).foregroundStyle(LifeStyle.teal)
-                    .frame(width: 48, height: 48).contentShape(Rectangle())
-            }
-            .accessibilityLabel(action.title)
-            .accessibilityValue(action.isCompleted ? "Выполнено" : "Ожидает выполнения")
-
-            Button {
-                onOpenGoal(item.goalId)
-            } label: {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(action.title).strikethrough(action.isCompleted)
-                            .foregroundStyle(action.isCompleted ? LifeStyle.quiet : LifeStyle.ink)
-                        Text("\(item.goalTitle) · \(item.area.title)")
-                            .font(.caption).foregroundStyle(LifeStyle.quiet)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right").font(.caption)
-                        .foregroundStyle(LifeStyle.quiet).accessibilityHidden(true)
-                }
-                .multilineTextAlignment(.leading)
-                .padding(.trailing, 14).padding(.vertical, 10)
-                .frame(minHeight: 64)
-                .contentShape(Rectangle())
-            }
-            .accessibilityHint("Открывает цель")
-        }
-        .background(.white, in: .rect(cornerRadius: 20))
+        .buttonStyle(.borderless)
+        .accessibilityLabel(action.title)
+        .accessibilityValue(action.isCompleted ? "Выполнено" : "Ожидает выполнения")
     }
 }

@@ -2,85 +2,74 @@ import Charts
 import SharedLogic
 import SwiftUI
 
-struct AreaDetailView<Audit: View>: View {
+struct AreaDetailView: View {
     let row: AreaScore
     let history: [RatingPoint]
     @Binding var storedGoals: String
-    @ViewBuilder let audit: () -> Audit
-
+    let startAudit: () -> Void
     @State private var showingNewGoal = false
 
     var body: some View {
         let goals = GoalStore(stored: storedGoals).goalsIn(areaId: row.area.id)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                areaIcon(row.area.id)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(row.area.title).font(.largeTitle.weight(.semibold))
-                    Text(row.area.prompt).foregroundStyle(LifeStyle.quiet)
+        List {
+            Section {
+                HStack(spacing: 12) {
+                    areaIcon(row.area.id)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(row.area.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        Text(row.area.prompt).font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
-                VStack(alignment: .leading, spacing: 6) {
+                .padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 8) {
                     Text(history.isEmpty ? "Пример оценки" : "Текущая оценка")
-                        .font(.subheadline).foregroundStyle(LifeStyle.quiet)
+                        .font(.subheadline).foregroundStyle(.secondary)
                     Text("\(row.score) из 10").font(.title.bold()).foregroundStyle(LifeStyle.teal)
                     if row.previous != nil {
-                        Text("К прошлому аудиту  \(row.changeLabel)")
-                            .font(.subheadline).foregroundStyle(LifeStyle.quiet)
+                        Text("К прошлому аудиту: \(row.changeLabel)").foregroundStyle(.secondary)
                     }
                 }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white, in: .rect(cornerRadius: 20))
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("История оценок").font(.headline).accessibilityAddTraits(.isHeader)
-                    if let first = history.first, let last = history.last {
-                        RatingChart(history: history, first: first.atMillis, last: last.atMillis)
-                    } else {
-                        Text("После первого аудита здесь появится ваша оценка.")
-                            .font(.subheadline).foregroundStyle(LifeStyle.quiet)
-                    }
+                .padding(.vertical, 4)
+            }
+            Section("История оценок") {
+                if let first = history.first, let last = history.last {
+                    RatingChart(history: history, first: first.atMillis, last: last.atMillis)
+                } else {
+                    Text("После первого аудита здесь появится ваша оценка.").foregroundStyle(.secondary)
                 }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white, in: .rect(cornerRadius: 20))
-                HStack {
-                    Text("Цели в этой сфере").font(.headline).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Button("Создать цель") { showingNewGoal = true }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(LifeStyle.teal)
-                        .padding(.vertical, 10).contentShape(Rectangle())
-                }
+                Button("Пройти аудит", action: startAudit)
+            }
+            Section("Цели в этой сфере") {
                 if goals.isEmpty {
-                    Text("В этой сфере пока нет целей.").font(.subheadline).foregroundStyle(LifeStyle.quiet)
+                    Text("В этой сфере пока нет целей.").foregroundStyle(.secondary)
                 }
                 ForEach(goals, id: \.id) { goal in
-                    NavigationLink {
-                        GoalDetailView(goalID: goal.id, area: row.area, storedGoals: $storedGoals)
-                    } label: {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(goal.title).font(.headline)
-                                let progress = goal.progress
-                                Text(progress.total == 0 ? "Нет действий" : "Выполнено \(progress.completed) из \(progress.total)")
-                                    .font(.caption).foregroundStyle(LifeStyle.quiet)
+                    NavigationLink(value: LifeRoute.goal(goal.id)) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(goal.title).font(.headline)
+                            let progress = goal.progress
+                            Text(progress.total == 0 ? "Нет действий" : "Выполнено \(progress.completed) из \(progress.total)")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            if goal.isAchieved {
+                                Label("Цель достигнута", systemImage: "checkmark.seal.fill")
+                                    .font(.subheadline).foregroundStyle(LifeStyle.teal)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(LifeStyle.quiet)
-                        }
-                        .padding(16).background(.white, in: .rect(cornerRadius: 20)).contentShape(Rectangle())
+                            if progress.total > 0 { ProgressView(value: progress.fraction).accessibilityHidden(true) }
+                        }.padding(.vertical, 4)
                     }
                 }
-                NavigationLink(destination: audit, label: { primaryLabel("Пройти аудит") })
+                Button("Создать цель", systemImage: "plus") { showingNewGoal = true }
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(22)
         }
-        .background(LifeStyle.paper).navigationTitle("Сфера жизни").navigationBarTitleDisplayMode(.inline)
+        .lifeList()
+        .navigationTitle("Сфера жизни").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingNewGoal) {
-            GoalFormView(area: row.area) { title, description in
+            ItemEditor(kind: .goal(row.area), title: "", description: "") { title, description in
                 guard showingNewGoal else { return }
                 storedGoals = GoalStore(stored: storedGoals)
                     .add(area: row.area, title: title, description: description).encode()
                 showingNewGoal = false
             }
-            .presentationDragIndicator(.visible)
         }
     }
 }
@@ -114,15 +103,15 @@ private struct RatingChart: View {
             AxisMarks(values: ticks) { value in
                 AxisValueLabel(anchor: sameDay ? .top : (value.index == 0 ? .topLeading : .topTrailing)) {
                     Text(auditDate(value.index == 0 ? first : last))
-                        .font(.caption2).foregroundStyle(LifeStyle.quiet)
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
         .chartYScale(domain: 1...10, range: .plotDimension(startPadding: 8, endPadding: 8))
         .chartYAxis {
             AxisMarks(position: .leading, values: [1, 5, 10]) {
-                AxisGridLine().foregroundStyle(LifeStyle.mint)
-                AxisValueLabel().foregroundStyle(LifeStyle.quiet)
+                AxisGridLine().foregroundStyle(Color.secondary.opacity(0.2))
+                AxisValueLabel().foregroundStyle(.secondary)
             }
         }
         .frame(height: 152)
@@ -130,62 +119,5 @@ private struct RatingChart: View {
 
     private func date(_ millis: Int64) -> Date {
         Date(timeIntervalSince1970: Double(millis) / 1000)
-    }
-}
-
-struct GoalFormView: View {
-    let area: LifeArea
-    let goal: Goal?
-    let onSave: (String, String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var title: String
-    @State private var description: String
-
-    init(area: LifeArea, goal: Goal? = nil, onSave: @escaping (String, String) -> Void) {
-        self.area = area
-        self.goal = goal
-        self.onSave = onSave
-        _title = State(initialValue: goal?.title ?? "")
-        _description = State(initialValue: goal?.descriptionText ?? "")
-    }
-
-    var body: some View {
-        let canSave = GoalStoreKt.isValidGoalTitle(title: title)
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(goal == nil ? "Новая цель" : "Редактировать цель").font(.largeTitle.weight(.semibold))
-                    Text("Название цели").font(.subheadline)
-                    TextField("Название цели", text: $title, prompt: Text("Например, пробежать 10 км"))
-                        .padding(14).background(.white, in: .rect(cornerRadius: 15))
-                        .accessibilityLabel("Название цели")
-                    Text("Сфера жизни").font(.subheadline)
-                    HStack(spacing: 10) {
-                        areaIcon(area.id)
-                        Text(area.title).font(.headline)
-                    }
-                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.white, in: .rect(cornerRadius: 15))
-                    Text("Описание (необязательно)").font(.subheadline)
-                    TextField("Описание (необязательно)", text: $description, prompt: Text("Что вы хотите изменить?"), axis: .vertical)
-                        .lineLimit(3...6).padding(14).background(.white, in: .rect(cornerRadius: 15))
-                        .accessibilityLabel("Описание (необязательно)")
-                    Button {
-                        onSave(title, description)
-                    } label: {
-                        primaryLabel(goal == nil ? "Создать цель" : "Сохранить")
-                    }
-                    .disabled(!canSave).opacity(canSave ? 1 : 0.45)
-                }
-                .padding(22)
-            }
-            .background(LifeStyle.paper)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена") { dismiss() }.foregroundStyle(LifeStyle.teal)
-                }
-            }
-        }
-        .foregroundStyle(LifeStyle.ink).tint(LifeStyle.teal)
     }
 }
